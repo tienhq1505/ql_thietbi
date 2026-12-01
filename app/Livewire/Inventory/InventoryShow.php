@@ -5,6 +5,7 @@ namespace App\Livewire\Inventory;
 use App\Enums\EquipmentConditionEnum;
 use App\Enums\InventoryItemResultEnum;
 use App\Enums\InventorySessionStatusEnum;
+use App\Livewire\Concerns\AuthorizesLivewireAccess;
 use App\Models\Equipment;
 use App\Models\InventoryItem;
 use App\Models\InventorySession;
@@ -17,7 +18,7 @@ use Livewire\WithPagination;
 
 class InventoryShow extends Component
 {
-    use AuthorizesRequests, WithPagination;
+    use AuthorizesLivewireAccess, AuthorizesRequests, WithPagination;
 
     public InventorySession $session;
 
@@ -48,7 +49,7 @@ class InventoryShow extends Component
 
     public string $resultFilter = '';
 
-    public function mount(InventorySession|int $session): void
+    protected function authorizeAccess(): void
     {
         $user = auth()->user();
 
@@ -56,18 +57,27 @@ class InventoryShow extends Component
             abort(403, 'Bạn không có quyền truy cập tính năng Kiểm kê.');
         }
 
+        if ($user->hasRole('using_dept') && ! $user->department_id) {
+            abort(403, 'Tài khoản khoa sử dụng chưa được gán khoa.');
+        }
+
+        // Check department scope for using_dept when session is initialized
+        if (isset($this->session) && $user->hasRole('using_dept')) {
+            if (! $this->session->department_id || (int) $this->session->department_id !== (int) $user->department_id) {
+                abort(403, 'Bạn không có quyền truy cập kỳ kiểm kê của khoa khác.');
+            }
+        }
+    }
+
+    public function mount(InventorySession|int $session): void
+    {
         if (is_int($session)) {
             $this->session = InventorySession::with(['department', 'creator'])->findOrFail($session);
         } else {
             $this->session = $session->loadMissing(['department', 'creator']);
         }
 
-        // Check department scope for using_dept
-        if ($user->hasRole('using_dept')) {
-            if (! $user->department_id || ! $this->session->department_id || $this->session->department_id !== $user->department_id) {
-                abort(403, 'Bạn không có quyền truy cập kỳ kiểm kê của khoa khác.');
-            }
-        }
+        $this->authorizeAccess();
     }
 
     public function updatedSearchItem(): void
@@ -219,7 +229,10 @@ class InventoryShow extends Component
             abort(403, 'Kỳ kiểm kê đã được chốt hoàn tất, không thể sửa đổi.');
         }
 
-        $item = $this->session->items()->findOrFail($itemId);
+        $item = $this->session->items()->with('equipment')->findOrFail($itemId);
+        if ($item->equipment && ! auth()->user()->can('view', $item->equipment)) {
+            abort(403, 'Bạn không có quyền thao tác trên thiết bị này.');
+        }
 
         $this->selectedItemIdForBroken = $item->id;
         $this->brokenReason = 'Hỏng hóc phát hiện qua kiểm kê ngày '.now()->format('d/m/Y');
@@ -253,6 +266,10 @@ class InventoryShow extends Component
 
         $item = $this->session->items()->with('equipment')->findOrFail($this->selectedItemIdForBroken);
         $equipment = $item->equipment;
+
+        if ($equipment && ! auth()->user()->can('view', $equipment)) {
+            abort(403, 'Bạn không có quyền thao tác trên thiết bị này.');
+        }
 
         // 1. Update inventory item result to HONG
         $item->update([

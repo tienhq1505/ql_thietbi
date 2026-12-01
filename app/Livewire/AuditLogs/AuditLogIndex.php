@@ -2,6 +2,7 @@
 
 namespace App\Livewire\AuditLogs;
 
+use App\Livewire\Concerns\AuthorizesLivewireAccess;
 use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Equipment;
@@ -22,7 +23,7 @@ use Livewire\WithPagination;
 
 class AuditLogIndex extends Component
 {
-    use AuthorizesRequests, WithPagination;
+    use AuthorizesLivewireAccess, AuthorizesRequests, WithPagination;
 
     public ?int $user_id = null;
 
@@ -38,9 +39,14 @@ class AuditLogIndex extends Component
 
     public bool $showModal = false;
 
+    protected function authorizeAccess(): void
+    {
+        abort_unless(auth()->user()?->can('audit_log.view'), 403, 'Bạn không có quyền xem nhật ký hệ thống (Audit Log).');
+    }
+
     public function mount(): void
     {
-        abort_unless(auth()->user()->can('audit_log.view'), 403, 'Bạn không có quyền xem nhật ký hệ thống (Audit Log).');
+        $this->authorizeAccess();
     }
 
     public function updatedUserId(): void

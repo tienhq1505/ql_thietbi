@@ -35,6 +35,10 @@ class InventoryReportService
     public function applyDepartmentScope(Builder|Relation $query, User $user): Builder|Relation
     {
         if ($user->hasRole('using_dept')) {
+            if (! $user->department_id) {
+                return $query->whereRaw('1 = 0');
+            }
+
             $query->where(function ($q) use ($user) {
                 $q->whereNull('equipment_id')
                     ->orWhereHas('equipment', function ($eqQ) use ($user) {

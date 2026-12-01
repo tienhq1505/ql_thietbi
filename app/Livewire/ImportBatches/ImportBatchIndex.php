@@ -2,6 +2,7 @@
 
 namespace App\Livewire\ImportBatches;
 
+use App\Livewire\Concerns\AuthorizesLivewireAccess;
 use App\Models\Equipment;
 use App\Models\ImportBatch;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -10,15 +11,20 @@ use Livewire\WithPagination;
 
 class ImportBatchIndex extends Component
 {
-    use AuthorizesRequests, WithPagination;
+    use AuthorizesLivewireAccess, AuthorizesRequests, WithPagination;
 
     public ?ImportBatch $selectedBatch = null;
 
     public bool $showModal = false;
 
-    public function mount()
+    protected function authorizeAccess(): void
     {
         $this->authorize('import', Equipment::class);
+    }
+
+    public function mount()
+    {
+        $this->authorizeAccess();
     }
 
     public function viewDetails(int $batchId)

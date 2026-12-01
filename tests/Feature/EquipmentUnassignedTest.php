@@ -8,6 +8,7 @@ use App\Models\Equipment;
 use App\Models\EquipmentCategory;
 use App\Models\EquipmentDepartmentHistory;
 use App\Models\EquipmentModel;
+use App\Models\Location;
 use App\Models\Manufacturer;
 use App\Models\User;
 use Database\Seeders\DepartmentSeeder;
@@ -157,5 +158,82 @@ class EquipmentUnassignedTest extends TestCase
         $this->assertEquals($this->unassignedDept->id, $h1->from_department_id);
         $this->assertEquals($this->targetDept->id, $h1->to_department_id);
         $this->assertEquals($admin->id, $h1->assigned_by);
+    }
+
+    public function test_assign_department_skips_other_departments_clears_location_whitelists_per_page_and_select_all_current_page(): void
+    {
+        $admin = User::factory()->create(['status' => 'active']);
+        $admin->assignRole('admin');
+
+        $unassignedLocation = Location::create([
+            'code' => 'LOC-UN-01',
+            'name' => 'Kho tạm',
+            'department_id' => $this->unassignedDept->id,
+        ]);
+
+        $unassignedEq = Equipment::create([
+            'code' => 'TB-UN-LOC-01',
+            'name' => 'Thiết bị chưa phân khoa có vị trí cũ',
+            'equipment_model_id' => $this->model->id,
+            'category_id' => $this->category->id,
+            'manufacturer_id' => $this->manufacturer->id,
+            'department_id' => $this->unassignedDept->id,
+            'location_id' => $unassignedLocation->id,
+        ]);
+
+        $otherDeptEq = Equipment::create([
+            'code' => 'TB-OTHER-01',
+            'name' => 'Thiết bị đã ở khoa đích',
+            'equipment_model_id' => $this->model->id,
+            'category_id' => $this->category->id,
+            'manufacturer_id' => $this->manufacturer->id,
+            'department_id' => $this->targetDept->id,
+        ]);
+
+        // 1. Từ chối khi khoa đích là CHUA-PHAN-KHOA
+        Livewire::actingAs($admin)
+            ->test(EquipmentUnassigned::class)
+            ->set('selectedEquipment', [(string) $unassignedEq->id])
+            ->set('target_department_id', (string) $this->unassignedDept->id)
+            ->call('assignDepartment')
+            ->assertHasErrors(['target_department_id']);
+
+        // 2. Bỏ qua ID không thuộc CHUA-PHAN-KHOA, xóa location_id = null khi đổi khoa
+        Livewire::actingAs($admin)
+            ->test(EquipmentUnassigned::class)
+            ->set('selectedEquipment', [(string) $unassignedEq->id, (string) $otherDeptEq->id])
+            ->set('target_department_id', (string) $this->targetDept->id)
+            ->call('assignDepartment')
+            ->assertHasNoErrors()
+            ->assertSee('bỏ qua 1 thiết bị');
+
+        $unassignedEq->refresh();
+        $this->assertEquals($this->targetDept->id, $unassignedEq->department_id);
+        $this->assertNull($unassignedEq->location_id);
+        $this->assertEquals($this->targetDept->id, $otherDeptEq->fresh()->department_id);
+
+        // 3. Whitelist perPage & selectAll chỉ chọn trang hiện tại (15 máy trong tổng 17 máy)
+        for ($i = 1; $i <= 17; $i++) {
+            Equipment::create([
+                'code' => 'TB-PAGE-'.str_pad((string) $i, 2, '0', STR_PAD_LEFT),
+                'name' => 'Máy phân trang '.$i,
+                'equipment_model_id' => $this->model->id,
+                'category_id' => $this->category->id,
+                'manufacturer_id' => $this->manufacturer->id,
+                'department_id' => $this->unassignedDept->id,
+            ]);
+        }
+
+        $comp = Livewire::actingAs($admin)
+            ->test(EquipmentUnassigned::class)
+            ->set('perPage', 999)
+            ->set('selectAll', true);
+
+        $this->assertCount(15, $comp->get('selectedEquipment'));
+
+        // Đổi trang xóa selectedEquipment
+        $comp->call('setPage', 2);
+        $this->assertCount(0, $comp->get('selectedEquipment'));
+        $this->assertFalse($comp->get('selectAll'));
     }
 }

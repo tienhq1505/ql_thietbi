@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\CheckDepartmentScope;
 use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\EquipmentCategory;
@@ -17,6 +18,7 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Observers\AuditableObserver;
 use Illuminate\Support\ServiceProvider;
+use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -52,5 +54,9 @@ class AppServiceProvider extends ServiceProvider
         foreach ($auditableModels as $modelClass) {
             $modelClass::observe(AuditableObserver::class);
         }
+
+        Livewire::addPersistentMiddleware([
+            CheckDepartmentScope::class,
+        ]);
     }
 }

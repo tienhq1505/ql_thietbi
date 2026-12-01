@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Equipment;
 
+use App\Livewire\Concerns\AuthorizesLivewireAccess;
 use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\EquipmentDepartmentHistory;
@@ -12,7 +13,9 @@ use Livewire\WithPagination;
 
 class EquipmentUnassigned extends Component
 {
-    use AuthorizesRequests, WithPagination;
+    use AuthorizesLivewireAccess, AuthorizesRequests, WithPagination;
+
+    private const ALLOWED_PER_PAGES = [15, 30, 50];
 
     public string $search = '';
 
@@ -28,7 +31,7 @@ class EquipmentUnassigned extends Component
         'search' => ['except' => ''],
     ];
 
-    public function mount()
+    protected function authorizeAccess(): void
     {
         $user = auth()->user();
         if (! $user || ! ($user->hasRole('admin') || $user->hasRole('equipment_dept') || $user->can('equipment.edit'))) {
@@ -36,28 +39,69 @@ class EquipmentUnassigned extends Component
         }
     }
 
-    public function updatingSearch()
+    public function updatingSearch(): void
     {
         $this->resetPage();
         $this->selectedEquipment = [];
         $this->selectAll = false;
     }
 
+    public function updatingPerPage(): void
+    {
+        $this->resetPage();
+        $this->selectedEquipment = [];
+        $this->selectAll = false;
+    }
+
+    public function updatingPage(): void
+    {
+        $this->selectedEquipment = [];
+        $this->selectAll = false;
+    }
+
+    private function normalizedPerPage(): int
+    {
+        return in_array((int) $this->perPage, self::ALLOWED_PER_PAGES, true)
+            ? (int) $this->perPage
+            : 15;
+    }
+
+    private function buildUnassignedQuery()
+    {
+        $unassignedDept = Department::unassigned();
+        $query = Equipment::with(['category', 'manufacturer', 'equipmentModel']);
+
+        if ($unassignedDept) {
+            $query->where('department_id', $unassignedDept->id);
+        } else {
+            $query->whereRaw('1 = 0');
+        }
+
+        if ($this->search) {
+            $query->where(function ($q) {
+                $q->where('code', 'like', '%'.$this->search.'%')
+                    ->orWhere('name', 'like', '%'.$this->search.'%')
+                    ->orWhere('serial_number', 'like', '%'.$this->search.'%')
+                    ->orWhereHas('equipmentModel', function ($mq) {
+                        $mq->where('name', 'like', '%'.$this->search.'%');
+                    });
+            });
+        }
+
+        return $query;
+    }
+
     public function updatedSelectAll($value)
     {
         if ($value) {
-            $unassignedDept = Department::unassigned();
-            $query = Equipment::where('department_id', $unassignedDept?->id);
+            $currentPageItems = $this->buildUnassignedQuery()
+                ->orderBy('created_at', 'desc')
+                ->paginate($this->normalizedPerPage());
 
-            if ($this->search) {
-                $query->where(function ($q) {
-                    $q->where('code', 'like', '%'.$this->search.'%')
-                        ->orWhere('name', 'like', '%'.$this->search.'%')
-                        ->orWhere('serial_number', 'like', '%'.$this->search.'%');
-                });
-            }
-
-            $this->selectedEquipment = $query->pluck('id')->map(fn ($id) => (string) $id)->toArray();
+            $this->selectedEquipment = $currentPageItems->getCollection()
+                ->pluck('id')
+                ->map(fn ($id) => (string) $id)
+                ->toArray();
         } else {
             $this->selectedEquipment = [];
         }
@@ -65,10 +109,8 @@ class EquipmentUnassigned extends Component
 
     public function assignDepartment()
     {
+        $this->authorizeAccess();
         $user = auth()->user();
-        if (! $user || ! ($user->hasRole('admin') || $user->hasRole('equipment_dept') || $user->can('equipment.edit'))) {
-            abort(403, 'Bạn không có quyền thực hiện thao tác gán khoa.');
-        }
 
         $this->validate([
             'target_department_id' => 'required|exists:departments,id',
@@ -81,19 +123,29 @@ class EquipmentUnassigned extends Component
         ]);
 
         $unassignedDept = Department::unassigned();
-        if ($unassignedDept && (int) $this->target_department_id === (int) $unassignedDept->id) {
+        if (! $unassignedDept) {
+            session()->flash('error', 'Không tìm thấy khoa Chưa phân khoa trong hệ thống.');
+
+            return;
+        }
+
+        if ((int) $this->target_department_id === (int) $unassignedDept->id) {
             $this->addError('target_department_id', 'Vui lòng chọn một khoa phòng làm việc thực tế (khác Chưa phân khoa).');
 
             return;
         }
 
         $targetDept = Department::findOrFail($this->target_department_id);
-        $items = Equipment::whereIn('id', $this->selectedEquipment)->get();
+        $selectedIds = array_values(array_unique(array_map('intval', $this->selectedEquipment)));
+
+        // Chỉ nhận thiết bị đang thuộc khoa CHUA-PHAN-KHOA
+        $items = Equipment::whereIn('id', $selectedIds)
+            ->where('department_id', $unassignedDept->id)
+            ->get();
 
         $count = 0;
         DB::transaction(function () use ($items, $user, $targetDept, &$count) {
             foreach ($items as $equipment) {
-                // Policy check for updating equipment
                 if (! $user->can('update', $equipment)) {
                     continue;
                 }
@@ -101,6 +153,7 @@ class EquipmentUnassigned extends Component
                 $fromDeptId = $equipment->department_id;
                 $equipment->update([
                     'department_id' => $targetDept->id,
+                    'location_id' => null,
                 ]);
 
                 EquipmentDepartmentHistory::create([
@@ -115,33 +168,24 @@ class EquipmentUnassigned extends Component
             }
         });
 
+        $skippedCount = count($selectedIds) - $count;
+
         $this->selectedEquipment = [];
         $this->selectAll = false;
         $this->resetPage();
 
-        session()->flash('message', "Đã gán thành công khoa \"{$targetDept->name}\" cho {$count} thiết bị!");
+        if ($skippedCount > 0) {
+            session()->flash('message', "Đã gán thành công khoa \"{$targetDept->name}\" cho {$count} thiết bị (bỏ qua {$skippedCount} thiết bị không hợp lệ hoặc không thuộc Chưa phân khoa).");
+        } else {
+            session()->flash('message', "Đã gán thành công khoa \"{$targetDept->name}\" cho {$count} thiết bị!");
+        }
     }
 
     public function render()
     {
-        $unassignedDept = Department::unassigned();
-        $unassignedDeptId = $unassignedDept ? $unassignedDept->id : null;
-
-        $query = Equipment::with(['category', 'manufacturer', 'equipmentModel'])
-            ->where('department_id', $unassignedDeptId);
-
-        if ($this->search) {
-            $query->where(function ($q) {
-                $q->where('code', 'like', '%'.$this->search.'%')
-                    ->orWhere('name', 'like', '%'.$this->search.'%')
-                    ->orWhere('serial_number', 'like', '%'.$this->search.'%')
-                    ->orWhereHas('equipmentModel', function ($mq) {
-                        $mq->where('name', 'like', '%'.$this->search.'%');
-                    });
-            });
-        }
-
-        $equipmentList = $query->orderBy('created_at', 'desc')->paginate($this->perPage);
+        $equipmentList = $this->buildUnassignedQuery()
+            ->orderBy('created_at', 'desc')
+            ->paginate($this->normalizedPerPage());
 
         $departments = Department::where('code', '!=', Department::UNASSIGNED_CODE)
             ->orderBy('name')

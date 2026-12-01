@@ -3,6 +3,7 @@
 namespace App\Livewire\Inventory;
 
 use App\Enums\InventoryItemResultEnum;
+use App\Livewire\Concerns\AuthorizesLivewireAccess;
 use App\Models\InventoryItem;
 use App\Models\InventorySession;
 use App\Services\InventoryReportService;
@@ -11,7 +12,7 @@ use Livewire\WithPagination;
 
 class InventoryReport extends Component
 {
-    use WithPagination;
+    use AuthorizesLivewireAccess, WithPagination;
 
     public InventorySession $session;
 
@@ -19,7 +20,7 @@ class InventoryReport extends Component
 
     public string $resultFilter = '';
 
-    public function mount(InventorySession|int $session): void
+    protected function authorizeAccess(): void
     {
         $user = auth()->user();
 
@@ -27,13 +28,22 @@ class InventoryReport extends Component
             abort(403, 'Bạn không có quyền truy cập báo cáo kiểm kê.');
         }
 
+        if (isset($this->session)) {
+            app(InventoryReportService::class)->authorizeAccess($user, $this->session);
+        } elseif ($user->hasRole('directorate') || ! $user->can('inventory.manage')) {
+            abort(403, 'Bạn không có quyền truy cập báo cáo kiểm kê.');
+        }
+    }
+
+    public function mount(InventorySession|int $session): void
+    {
         if (is_int($session)) {
             $this->session = InventorySession::with(['department', 'creator'])->findOrFail($session);
         } else {
             $this->session = $session->loadMissing(['department', 'creator']);
         }
 
-        app(InventoryReportService::class)->authorizeAccess($user, $this->session);
+        $this->authorizeAccess();
     }
 
     public function updatedSearch(): void

@@ -3,6 +3,7 @@
 namespace App\Livewire\Equipment;
 
 use App\Imports\EquipmentSheetImport;
+use App\Livewire\Concerns\AuthorizesLivewireAccess;
 use App\Models\Equipment;
 use App\Models\ImportBatch;
 use App\Services\EquipmentImportValidator;
@@ -19,7 +20,7 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class EquipmentImport extends Component
 {
-    use AuthorizesRequests, WithFileUploads, WithPagination;
+    use AuthorizesLivewireAccess, AuthorizesRequests, WithFileUploads, WithPagination;
 
     public $file;
 
@@ -64,9 +65,14 @@ class EquipmentImport extends Component
         Cache::forget($this->previewCacheKey());
     }
 
-    public function mount()
+    protected function authorizeAccess(): void
     {
         $this->authorize('import', Equipment::class);
+    }
+
+    public function mount()
+    {
+        $this->authorizeAccess();
     }
 
     public function downloadSample()

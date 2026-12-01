@@ -32,10 +32,23 @@ class Login extends Component
 
     public function login()
     {
+        $this->email = Str::lower(trim($this->email));
+
         $this->validate();
 
+        $ip = (string) request()->ip();
+        $ipThrottleKey = 'login-ip|'.$ip;
+        $ipLimit = max(1, (int) config('mems.login_ip_rate_limit', 20));
+
+        if (RateLimiter::tooManyAttempts($ipThrottleKey, $ipLimit)) {
+            $seconds = RateLimiter::availableIn($ipThrottleKey);
+            $this->addError('email', "Địa chỉ IP của bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau {$seconds} giây.");
+
+            return;
+        }
+
         // Rate limiting: 5 lần/phút theo email + IP
-        $throttleKey = Str::lower($this->email).'|'.request()->ip();
+        $throttleKey = $this->email.'|'.$ip;
 
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             $seconds = RateLimiter::availableIn($throttleKey);
@@ -52,12 +65,17 @@ class Login extends Component
         }
 
         RateLimiter::hit($throttleKey, 60); // 60 giây window
+        RateLimiter::hit($ipThrottleKey, 60);
         $this->addError('email', 'Thông tin đăng nhập không chính xác hoặc tài khoản đã bị khóa.');
     }
 
     public function fillDemoAccount(string $email)
     {
-        $this->email = $email;
+        if (! config('mems.demo_mode')) {
+            return;
+        }
+
+        $this->email = Str::lower(trim($email));
         $this->password = 'password';
     }
 

@@ -10,6 +10,7 @@ use App\Models\Department;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -697,5 +698,88 @@ class UserManagementTest extends TestCase
         // Đảm bảo không chứa mật khẩu thô hay chuỗi nhạy cảm
         $json = json_encode($audit->toArray());
         $this->assertStringNotContainsString('NewSuperSecret123', $json);
+    }
+
+    public function test_change_password_invalidates_other_database_sessions_and_logs_once(): void
+    {
+        config(['session.driver' => 'database']);
+
+        $currentSessionId = session()->getId();
+        $otherUser = $this->vattu;
+
+        DB::table('sessions')->insert([
+            [
+                'id' => $currentSessionId,
+                'user_id' => $this->khoa->id,
+                'ip_address' => '127.0.0.1',
+                'user_agent' => 'TestBrowser',
+                'payload' => 'a:0:{}',
+                'last_activity' => time(),
+            ],
+            [
+                'id' => 'other-session-of-khoa',
+                'user_id' => $this->khoa->id,
+                'ip_address' => '127.0.0.2',
+                'user_agent' => 'OtherBrowser',
+                'payload' => 'a:0:{}',
+                'last_activity' => time(),
+            ],
+            [
+                'id' => 'session-of-other-user',
+                'user_id' => $otherUser->id,
+                'ip_address' => '127.0.0.3',
+                'user_agent' => 'OtherUserBrowser',
+                'payload' => 'a:0:{}',
+                'last_activity' => time(),
+            ],
+        ]);
+
+        $auditCountBefore = AuditLog::where('auditable_type', User::class)
+            ->where('auditable_id', $this->khoa->id)
+            ->count();
+
+        Livewire::actingAs($this->khoa)
+            ->test(ChangePassword::class)
+            ->set('current_password', 'password')
+            ->set('password', 'NewSecurePass999!')
+            ->set('password_confirmation', 'NewSecurePass999!')
+            ->call('updatePassword')
+            ->assertHasNoErrors();
+
+        // Phiên hiện tại và phiên của user khác vẫn còn; phiên khác của user này bị xóa
+        $this->assertDatabaseHas('sessions', ['id' => $currentSessionId]);
+        $this->assertDatabaseMissing('sessions', ['id' => 'other-session-of-khoa']);
+        $this->assertDatabaseHas('sessions', ['id' => 'session-of-other-user']);
+
+        // Chỉ phát sinh đúng 1 bản ghi audit
+        $auditCountAfter = AuditLog::where('auditable_type', User::class)
+            ->where('auditable_id', $this->khoa->id)
+            ->count();
+        $this->assertSame($auditCountBefore + 1, $auditCountAfter);
+    }
+
+    public function test_create_and_update_user_normalizes_email_to_lowercase(): void
+    {
+        Livewire::actingAs($this->admin)
+            ->test(UserIndex::class)
+            ->call('openCreateModal')
+            ->set('name', 'Upper Case User')
+            ->set('email', '  UPPER.USER@MEMS.LOCAL  ')
+            ->set('password', 'password123')
+            ->set('role', 'technician')
+            ->call('createUser')
+            ->assertHasNoErrors();
+
+        $created = User::where('email', 'upper.user@mems.local')->first();
+        $this->assertNotNull($created);
+
+        Livewire::actingAs($this->admin)
+            ->test(UserIndex::class)
+            ->call('openEditModal', $created->id)
+            ->set('edit_email', '  RENAMED.USER@MEMS.LOCAL ')
+            ->call('updateUser')
+            ->assertHasNoErrors();
+
+        $this->assertSame('renamed.user@mems.local', $created->fresh()->email);
     }
 }

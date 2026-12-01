@@ -23,6 +23,10 @@ class CheckDepartmentScope
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
+            if ($request->hasHeader('X-Livewire')) {
+                abort(401, 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.');
+            }
+
             return redirect()->route('login')->withErrors([
                 'email' => 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.',
             ]);

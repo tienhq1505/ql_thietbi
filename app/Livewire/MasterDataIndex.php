@@ -8,6 +8,7 @@ use App\Http\Requests\MasterData\EquipmentModelRequest;
 use App\Http\Requests\MasterData\LocationRequest;
 use App\Http\Requests\MasterData\ManufacturerRequest;
 use App\Http\Requests\MasterData\SupplierRequest;
+use App\Livewire\Concerns\AuthorizesLivewireAccess;
 use App\Models\Department;
 use App\Models\EquipmentCategory;
 use App\Models\EquipmentModel;
@@ -22,7 +23,7 @@ use Livewire\WithPagination;
 
 class MasterDataIndex extends Component
 {
-    use AuthorizesRequests, WithPagination;
+    use AuthorizesLivewireAccess, AuthorizesRequests, WithPagination;
 
     public string $activeTab = 'categories';
 
@@ -68,11 +69,16 @@ class MasterDataIndex extends Component
 
     public ?int $department_id = null;
 
-    public function mount()
+    protected function authorizeAccess(): void
     {
         if (! auth()->user()?->can('master_data.manage')) {
             abort(403, 'Bạn không có quyền quản lý danh mục hệ thống.');
         }
+    }
+
+    public function mount()
+    {
+        $this->authorizeAccess();
     }
 
     public function updatedActiveTab()

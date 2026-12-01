@@ -49,7 +49,9 @@ class DocumentReportExport implements FromCollection, ShouldAutoSize, WithHeadin
         $docTypes = DocumentTypeEnum::reportable();
 
         $query = Department::where('code', '!=', Department::UNASSIGNED_CODE)->orderBy('name');
-        if ($this->departmentId) {
+        if ($this->departmentId === 0) {
+            $query->whereRaw('1 = 0');
+        } elseif ($this->departmentId !== null) {
             $query->where('id', $this->departmentId);
         }
 

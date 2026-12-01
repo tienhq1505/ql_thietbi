@@ -4,7 +4,10 @@ namespace App\Livewire\Profile;
 
 use App\Models\AuditLog;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Livewire\Component;
 
 class ChangePassword extends Component
@@ -45,6 +48,16 @@ class ChangePassword extends Component
         $user->update([
             'password' => Hash::make($this->password),
         ]);
+
+        $user->setRememberToken(Str::random(60));
+        $user->save();
+
+        if (config('session.driver') === 'database' && Schema::hasTable('sessions')) {
+            DB::table('sessions')
+                ->where('user_id', $user->id)
+                ->where('id', '!=', session()->getId())
+                ->delete();
+        }
 
         // Ghi Audit Log khi người dùng tự đổi mật khẩu (không lưu mật khẩu hay hash)
         AuditLog::create([

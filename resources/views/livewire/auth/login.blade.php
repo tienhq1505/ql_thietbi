@@ -40,7 +40,7 @@
         </form>
 
         <!-- Demo Accounts Section -->
-        @if(app()->environment('local', 'testing'))
+        @if(config('mems.demo_mode'))
         <div class="mt-6 pt-5 border-t border-slate-100">
             <p class="text-xs font-semibold text-slate-600 mb-2.5 flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full bg-emerald-500"></span>

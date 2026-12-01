@@ -4,6 +4,7 @@ namespace App\Livewire\Inventory;
 
 use App\Enums\EquipmentStatusEnum;
 use App\Enums\InventorySessionStatusEnum;
+use App\Livewire\Concerns\AuthorizesLivewireAccess;
 use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\InventoryItem;
@@ -15,7 +16,7 @@ use Livewire\WithPagination;
 
 class InventoryIndex extends Component
 {
-    use AuthorizesRequests, WithPagination;
+    use AuthorizesLivewireAccess, AuthorizesRequests, WithPagination;
 
     public string $search = '';
 
@@ -51,7 +52,7 @@ class InventoryIndex extends Component
         'end_date.after_or_equal' => 'Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.',
     ];
 
-    public function mount(): void
+    protected function authorizeAccess(): void
     {
         $user = auth()->user();
 
@@ -62,6 +63,11 @@ class InventoryIndex extends Component
         if ($user->hasRole('using_dept') && ! $user->department_id) {
             abort(403, 'Tài khoản khoa sử dụng chưa được gán khoa.');
         }
+    }
+
+    public function mount(): void
+    {
+        $user = auth()->user();
 
         // Set default dates
         $this->start_date = now()->format('Y-m-d');

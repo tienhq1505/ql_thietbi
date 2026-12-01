@@ -141,11 +141,13 @@ class EquipmentIndex extends Component
     {
         $query = Equipment::with(['category', 'manufacturer', 'equipmentModel', 'department', 'location', 'supplier', 'manager', 'documents']);
 
-        // CRITICAL DEPT SCOPING FOR USING_DEPT / KHOA ROLE
+        // CRITICAL DEPT SCOPING FOR USING_DEPT / KHOA ROLE (fail-closed)
         $user = auth()->user();
         if ($user->hasRole('using_dept')) {
             if ($user->department_id) {
                 $query->where('department_id', $user->department_id);
+            } else {
+                $query->whereRaw('1 = 0');
             }
         } elseif ($this->department_id) {
             $query->where('department_id', $this->department_id);

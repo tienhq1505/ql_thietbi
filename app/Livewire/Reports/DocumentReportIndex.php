@@ -5,6 +5,7 @@ namespace App\Livewire\Reports;
 use App\Enums\DocumentStatusEnum;
 use App\Enums\DocumentTypeEnum;
 use App\Exports\DocumentReportExport;
+use App\Livewire\Concerns\AuthorizesLivewireAccess;
 use App\Models\Department;
 use App\Models\EquipmentDocument;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -13,16 +14,21 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class DocumentReportIndex extends Component
 {
-    use AuthorizesRequests;
+    use AuthorizesLivewireAccess, AuthorizesRequests;
 
     public ?int $department_id = null;
 
-    public function mount()
+    protected function authorizeAccess(): void
     {
         $user = auth()->user();
         if (! $user || ! ($user->hasAnyRole(['admin', 'equipment_dept', 'directorate', 'using_dept']) || $user->can('equipment.view'))) {
             abort(403, 'Bạn không có quyền xem báo cáo tổng hợp hồ sơ thiết bị.');
         }
+    }
+
+    public function mount()
+    {
+        $user = auth()->user();
 
         // Scope to user's department if using_dept
         if ($user->hasRole('using_dept') && $user->department_id) {
@@ -32,8 +38,14 @@ class DocumentReportIndex extends Component
 
     public function exportExcel()
     {
+        $this->authorizeAccess();
+
         $user = auth()->user();
-        $scopedDeptId = ($user->hasRole('using_dept') && $user->department_id) ? $user->department_id : $this->department_id;
+        if ($user->hasRole('using_dept')) {
+            $scopedDeptId = $user->department_id ?: 0;
+        } else {
+            $scopedDeptId = $this->department_id;
+        }
 
         return Excel::download(
             new DocumentReportExport($scopedDeptId),
@@ -44,12 +56,17 @@ class DocumentReportIndex extends Component
     public function render()
     {
         $user = auth()->user();
-        $isKhoaScope = $user->hasRole('using_dept') && $user->department_id;
+        $isUsingDept = $user->hasRole('using_dept');
+        $isKhoaScope = $isUsingDept && $user->department_id;
 
         $query = Department::where('code', '!=', Department::UNASSIGNED_CODE)->orderBy('name');
 
-        if ($isKhoaScope) {
-            $query->where('id', $user->department_id);
+        if ($isUsingDept) {
+            if ($user->department_id) {
+                $query->where('id', $user->department_id);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
         } elseif ($this->department_id) {
             $query->where('id', $this->department_id);
         }

@@ -138,6 +138,7 @@ class UserIndex extends Component
     public function createUser(): void
     {
         $this->authorizeManage();
+        $this->email = Str::lower(trim($this->email));
 
         $this->validate([
             'name' => 'required|string|max:255',
@@ -213,6 +214,7 @@ class UserIndex extends Component
         $this->authorizeManage();
 
         $targetUser = User::findOrFail($this->editingUserId);
+        $this->edit_email = Str::lower(trim($this->edit_email));
 
         // Chặn tự hại: admin không được tự gỡ vai trò admin của mình
         if ($targetUser->id === auth()->id() && $this->edit_role !== 'admin') {

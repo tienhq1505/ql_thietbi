@@ -279,6 +279,9 @@ ql_thietbi/
 ## 📝 Quy Trình Cập Nhật Tài Liệu & Liên Hệ
 
 - **Cập nhật tài liệu**: Khi bổ sung quyền, thay đổi cấu trúc cột Excel, thêm lệnh Artisan hoặc biến môi trường mới, cần cập nhật đồng thời vào `README.md` và chạy `composer test` để xác nhận trước khi bàn giao.
+- **Cấu hình bảo mật & chế độ Demo (`config/mems.php`)**:
+  - `MEMS_DEMO_MODE`: mặc định `false` (đặt `true` ở môi trường demo để hiển thị bảng chọn nhanh tài khoản demo tại `/login`).
+  - `MEMS_LOGIN_IP_RATE_LIMIT`: giới hạn số lần đăng nhập sai theo IP trong 1 phút (mặc định `20`). Nếu hệ thống chạy sau reverse proxy (Nginx, Caddy, Cloudflare), cần cấu hình **Trusted Proxies** trong `bootstrap/app.php` (`$middleware->trustProxies(...)`) để Laravel đọc đúng IP thật của client thay vì IP của proxy.
 - **Thông tin liên hệ hỗ trợ**:
   - Đơn vị quản lý thiết bị: `[ĐIỀN: Tên Phòng Vật tư – TBYT / Email nội bộ]`
   - Bộ phận CNTT / Quản trị hệ thống: `[ĐIỀN: Họ tên / SĐT nội bộ / Email hỗ trợ CNTT]`

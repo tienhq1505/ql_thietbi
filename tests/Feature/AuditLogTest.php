@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\EquipmentConditionEnum;
 use App\Enums\InventoryItemResultEnum;
 use App\Enums\InventorySessionStatusEnum;
+use App\Exports\InventoryDiscrepancyExport;
 use App\Livewire\AuditLogs\AuditLogIndex;
 use App\Livewire\Equipment\EquipmentShow;
 use App\Livewire\Profile\ChangePassword;
@@ -276,21 +277,47 @@ class AuditLogTest extends TestCase
 
     public function test_artisan_db_backup_command(): void
     {
-        // Ensure database exists
-        $dbPath = database_path('database.sqlite');
-        if (! File::exists($dbPath)) {
-            File::put($dbPath, 'test-sqlite-content');
+        $realBackupDir = storage_path('app/backups');
+        $beforeRealBackups = File::isDirectory($realBackupDir)
+            ? array_map(fn ($f) => $f->getFilename(), File::files($realBackupDir))
+            : [];
+
+        $tempRoot = sys_get_temp_dir().DIRECTORY_SEPARATOR.'mems_backup_test_'.uniqid('', true);
+        $fakeSourceDb = $tempRoot.DIRECTORY_SEPARATOR.'source.sqlite';
+        $tempBackupDir = $tempRoot.DIRECTORY_SEPARATOR.'backups';
+
+        try {
+            File::ensureDirectoryExists($tempRoot);
+            File::put($fakeSourceDb, 'fake-sqlite-content-for-test');
+
+            // Chạy backup với --source và --path trỏ tới thư mục tạm
+            $this->artisan('db:backup', [
+                '--keep' => 2,
+                '--source' => $fakeSourceDb,
+                '--path' => $tempBackupDir,
+            ])
+                ->assertExitCode(0)
+                ->expectsOutputToContain('Đã tạo bản sao lưu thành công');
+
+            $this->assertTrue(File::isDirectory($tempBackupDir));
+            $backupFiles = File::files($tempBackupDir);
+            $this->assertCount(1, $backupFiles);
+            $this->assertStringStartsWith('database_backup_', $backupFiles[0]->getFilename());
+
+            // Kiểm tra báo lỗi rõ khi --source không tồn tại
+            $this->artisan('db:backup', [
+                '--source' => $tempRoot.DIRECTORY_SEPARATOR.'missing.sqlite',
+                '--path' => $tempBackupDir,
+            ])->assertExitCode(1);
+
+            // Đảm bảo thư mục storage/app/backups thật không bị thay đổi
+            $afterRealBackups = File::isDirectory($realBackupDir)
+                ? array_map(fn ($f) => $f->getFilename(), File::files($realBackupDir))
+                : [];
+            $this->assertSame($beforeRealBackups, $afterRealBackups);
+        } finally {
+            File::deleteDirectory($tempRoot);
         }
-
-        $this->artisan('db:backup', ['--keep' => 3])
-            ->assertExitCode(0)
-            ->expectsOutputToContain('Đã tạo bản sao lưu thành công');
-
-        $backupDir = storage_path('app/backups');
-        $this->assertTrue(File::isDirectory($backupDir));
-
-        $backupFiles = File::files($backupDir);
-        $this->assertNotEmpty($backupFiles);
     }
 
     public function test_soft_deleted_user_name_is_preserved_in_audit_logs_and_condition_history(): void
@@ -389,6 +416,10 @@ class AuditLogTest extends TestCase
         $this->actingAs($admin)->get('/inventory/'.$session->id.'/report')->assertStatus(200)->assertSee($userA->name);
         $this->actingAs($admin)->get('/inventory/'.$session->id.'/export-pdf')->assertStatus(200);
         $this->actingAs($admin)->get('/inventory/'.$session->id.'/export-excel')->assertStatus(200);
+
+        $exportRows = (new InventoryDiscrepancyExport($session, $admin))->collection();
+        $this->assertCount(1, $exportRows);
+        $this->assertSame($userA->name, $exportRows->first()['checker']);
     }
 
     public function test_user_changing_own_password_records_single_audit_log_without_exposing_password_or_hash(): void

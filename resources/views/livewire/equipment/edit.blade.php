@@ -119,7 +119,7 @@
                     <select wire:model="manager_id" class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-slate-200 focus:border-cyan-500">
                         <option value="">-- Chọn cán bộ phụ trách --</option>
                         @foreach($users as $u)
-                            <option value="{{ $u->id }}">{{ $u->name }} ({{ $u->department?->name ?? 'N/A' }})</option>
+                            <option value="{{ $u->id }}">{{ $u->name }}{{ $u->deleted_at ? ' (đã xóa)' : '' }} ({{ $u->department?->name ?? 'N/A' }})</option>
                         @endforeach
                     </select>
                 </div>

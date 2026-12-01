@@ -12,7 +12,10 @@ class DatabaseBackupCommand extends Command
      *
      * @var string
      */
-    protected $signature = 'db:backup {--keep=5 : Số lượng bản backup mới nhất cần lưu giữ}';
+    protected $signature = 'db:backup
+                            {--keep=5 : Số lượng bản backup mới nhất cần lưu giữ}
+                            {--source= : Đường dẫn file SQLite nguồn}
+                            {--path= : Thư mục lưu bản sao lưu}';
 
     /**
      * The console command description.
@@ -26,7 +29,7 @@ class DatabaseBackupCommand extends Command
      */
     public function handle(): int
     {
-        $dbPath = database_path('database.sqlite');
+        $dbPath = $this->option('source') ?: database_path('database.sqlite');
 
         if (! File::exists($dbPath)) {
             $this->error("Không tìm thấy file CSDL tại: {$dbPath}");
@@ -34,7 +37,7 @@ class DatabaseBackupCommand extends Command
             return Command::FAILURE;
         }
 
-        $backupDir = storage_path('app/backups');
+        $backupDir = $this->option('path') ?: storage_path('app/backups');
         File::ensureDirectoryExists($backupDir);
 
         $timestamp = now()->format('Y-m-d_H-i-s');

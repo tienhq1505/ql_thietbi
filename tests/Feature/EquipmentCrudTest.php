@@ -409,4 +409,28 @@ class EquipmentCrudTest extends TestCase
         $createComponent->call('save')->assertForbidden();
         $editComponent->call('save')->assertForbidden();
     }
+
+    public function test_equipment_edit_preserves_soft_deleted_manager_id_and_displays_deleted_label(): void
+    {
+        $admin = User::where('email', 'admin@mems.local')->firstOrFail();
+        $deletedManager = User::factory()->create([
+            'name' => 'Cán Bộ Phụ Trách Đã Nghỉ',
+            'status' => 'active',
+        ]);
+
+        $equipment = Equipment::firstOrFail();
+        $equipment->update(['manager_id' => $deletedManager->id]);
+        $deletedManager->delete();
+
+        Livewire::actingAs($admin)
+            ->test(EquipmentEdit::class, ['id' => $equipment->id])
+            ->assertSee($deletedManager->name.' (đã xóa)')
+            ->set('note', 'Cập nhật ghi chú nhưng giữ nguyên người phụ trách cũ')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertRedirect(route('equipment.show', $equipment->id));
+
+        $rawManagerId = DB::table('equipment')->where('id', $equipment->id)->value('manager_id');
+        $this->assertEquals($deletedManager->id, $rawManagerId);
+    }
 }

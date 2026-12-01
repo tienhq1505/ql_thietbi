@@ -131,6 +131,14 @@ class EquipmentEdit extends Component
 
     public function render()
     {
+        $managerId = $this->equipment->manager_id;
+        $users = $managerId
+            ? User::withTrashed()
+                ->where(fn ($q) => $q->whereNull('deleted_at')->orWhere('id', $managerId))
+                ->orderBy('name')
+                ->get()
+            : User::orderBy('name')->get();
+
         return view('livewire.equipment.edit', [
             'models' => EquipmentModel::with(['category', 'manufacturer'])->orderBy('name')->get(),
             'categories' => EquipmentCategory::orderBy('name')->get(),
@@ -138,7 +146,7 @@ class EquipmentEdit extends Component
             'suppliers' => Supplier::orderBy('name')->get(),
             'departments' => Department::orderBy('name')->get(),
             'locations' => $this->department_id ? Location::where('department_id', $this->department_id)->get() : Location::all(),
-            'users' => User::orderBy('name')->get(),
+            'users' => $users,
             'statuses' => EquipmentStatusEnum::cases(),
             'ownershipTypes' => OwnershipTypeEnum::cases(),
         ])->layout('components.layouts.app', ['title' => 'Chỉnh sửa Thiết bị: '.$this->equipment->code]);

@@ -224,3 +224,13 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - Run `vendor/bin/phpunit` to call the test runner directly. It accepts the same file path and `--filter=testName` arguments.
 
 </laravel-boost-guidelines>
+Bạn đang làm việc trên dự án MEMS (Laravel 13, Livewire 4, Spatie Permission 8, SQLite).
+LUẬT BẮT BUỘC:
+1. Luôn lập kế hoạch (liệt kê file sẽ sửa/xóa/tạo + lý do) và chờ tôi duyệt trước khi sửa code.
+2. Database database/database.sqlite là DỮ LIỆU DEMO cho lãnh đạo, gồm 5 tài khoản demo. TUYỆT ĐỐI KHÔNG chạy migrate:fresh, migrate:reset, db:wipe, db:seed trên file này. Chỉ được dùng `php artisan migrate` để thêm migration MỚI. Không sửa migration cũ.
+3. Mọi test chạy bằng `php artisan test` (SQLite :memory:). Mỗi lỗi sửa phải có test hồi quy.
+4. Sau mỗi phase: chạy `php artisan test` và `vendor/bin/pint`, báo kết quả thật (không suy đoán).
+5. Không đụng thư mục data-real/. Không đưa dữ liệu cá nhân thật vào code/test.
+6. Giao diện, thông báo, comment bằng tiếng Việt. Tên biến/lớp bằng tiếng Anh.
+7. Mỗi phase kết thúc bằng 1 commit riêng, message rõ ràng.
+8. Nếu một việc cần quyết định ngoài phạm vi prompt, dừng lại và hỏi tôi, không tự chọn.

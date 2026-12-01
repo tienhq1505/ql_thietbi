@@ -26,7 +26,9 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 
-# Dữ liệu thật – không commit
+# Dữ liệu thật & backup / sqlite – không commit
 /data-real/
+*.sqlite*
+/storage/app/backups
 *.xlsx
 !/storage/app/samples/*.xlsx

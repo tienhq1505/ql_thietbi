@@ -31,7 +31,7 @@
                 <select wire:model.live="user_id" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
                     <option value="">-- Tất cả người dùng --</option>
                     @foreach($users as $u)
-                        <option value="{{ $u->id }}">{{ $u->name }}</option>
+                        <option value="{{ $u->id }}">{{ $u->name }}{{ $u->deleted_at ? ' (đã xóa)' : '' }}</option>
                     @endforeach
                 </select>
             </div>
@@ -105,8 +105,8 @@
                             </td>
                             <td class="p-4">
                                 @if($log->user)
-                                    <div class="font-semibold text-white">{{ $log->user->name }}</div>
-                                    <div class="text-xs text-slate-500">{{ $log->user->email }}</div>
+                                    <div class="font-semibold text-white">{{ $log->user?->name ?? '—' }}</div>
+                                    <div class="text-xs text-slate-500">{{ $log->user?->email ?? '—' }}</div>
                                 @else
                                     <span class="text-xs text-slate-500 italic">Hệ thống / Console</span>
                                 @endif
@@ -193,7 +193,7 @@
                     <div>
                         <span class="text-slate-500">Người thực hiện:</span>
                         <span class="font-semibold text-white ml-1">
-                            {{ $selectedLog->user ? $selectedLog->user->name . ' (' . $selectedLog->user->email . ')' : 'Hệ thống tự động' }}
+                            {{ $selectedLog->user ? ($selectedLog->user?->name ?? '—') . ' (' . ($selectedLog->user?->email ?? '—') . ')' : 'Hệ thống tự động' }}
                         </span>
                     </div>
                     <div>

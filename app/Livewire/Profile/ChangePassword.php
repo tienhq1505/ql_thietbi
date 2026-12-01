@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Profile;
 
+use App\Models\AuditLog;
+use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Component;
 
@@ -42,6 +44,18 @@ class ChangePassword extends Component
         $user = auth()->user();
         $user->update([
             'password' => Hash::make($this->password),
+        ]);
+
+        // Ghi Audit Log khi người dùng tự đổi mật khẩu (không lưu mật khẩu hay hash)
+        AuditLog::create([
+            'user_id' => $user->id,
+            'action' => 'updated',
+            'auditable_type' => User::class,
+            'auditable_id' => $user->id,
+            'old_values' => ['password' => 'Mật khẩu cũ'],
+            'new_values' => ['password' => 'Đã thay đổi mật khẩu'],
+            'ip_address' => request()?->ip(),
+            'created_at' => now(),
         ]);
 
         $this->reset(['current_password', 'password', 'password_confirmation']);

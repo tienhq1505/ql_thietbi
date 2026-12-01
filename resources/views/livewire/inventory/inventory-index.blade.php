@@ -118,7 +118,7 @@
                 </div>
 
                 <div class="pt-4 mt-4 border-t border-slate-800/60 flex items-center justify-between">
-                    <span class="text-[11px] text-slate-500 truncate">Tạo bởi: {{ $s->creator?->name }}</span>
+                    <span class="text-[11px] text-slate-500 truncate">Tạo bởi: {{ $s->creator?->name ?? '—' }}</span>
                     <a href="{{ route('inventory.show', $s->id) }}" class="inline-flex items-center gap-1 text-xs font-semibold text-cyan-400 hover:text-cyan-300 transition">
                         <span>{{ $s->isCompleted() ? 'Xem kết quả' : 'Vào kiểm kê' }}</span>
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

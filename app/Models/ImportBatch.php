@@ -30,7 +30,7 @@ class ImportBatch extends Model
 
     public function importedBy(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'imported_by');
+        return $this->belongsTo(User::class, 'imported_by')->withTrashed();
     }
 
     public function equipment(): HasMany

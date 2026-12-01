@@ -117,7 +117,7 @@ class AuditLogIndex extends Component
 
         $logs = $query->paginate(20);
 
-        $users = User::orderBy('name')->get(['id', 'name']);
+        $users = User::withTrashed()->orderBy('name')->get(['id', 'name', 'deleted_at']);
 
         $availableTypes = [
             Equipment::class => 'Thiết bị',

@@ -93,17 +93,17 @@ class Equipment extends Model
 
     public function manager(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'manager_id');
+        return $this->belongsTo(User::class, 'manager_id')->withTrashed();
     }
 
     public function deleteRequestedBy(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'delete_requested_by');
+        return $this->belongsTo(User::class, 'delete_requested_by')->withTrashed();
     }
 
     public function deletedBy(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'deleted_by');
+        return $this->belongsTo(User::class, 'deleted_by')->withTrashed();
     }
 
     public function importBatch(): BelongsTo

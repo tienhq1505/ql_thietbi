@@ -19,7 +19,7 @@
             <p class="text-xs text-slate-400 mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
                 <span>📍 Phạm vi: <strong class="text-white">{{ $session->scope_name }}</strong></span>
                 <span>📅 Thời gian: <strong class="text-white">{{ $session->start_date->format('d/m/Y') }} - {{ $session->end_date->format('d/m/Y') }}</strong></span>
-                <span>👤 Người lập: <strong class="text-white">{{ $session->creator?->name }}</strong></span>
+                <span>👤 Người lập: <strong class="text-white">{{ $session->creator?->name ?? '—' }}</strong></span>
                 @if($session->completed_at)
                     <span>🔒 Chốt lúc: <strong class="text-emerald-400">{{ $session->completed_at->format('H:i d/m/Y') }}</strong></span>
                 @endif
@@ -286,7 +286,7 @@
                             </td>
                             <td class="p-4 text-xs whitespace-nowrap">
                                 @if($item->checker)
-                                    <span class="font-medium text-white">{{ $item->checker->name }}</span>
+                                    <span class="font-medium text-white">{{ $item->checker?->name ?? '—' }}</span>
                                     <span class="block text-[10px] text-slate-500">{{ $item->checked_at?->format('H:i d/m') }}</span>
                                 @else
                                     <span class="text-slate-500">—</span>

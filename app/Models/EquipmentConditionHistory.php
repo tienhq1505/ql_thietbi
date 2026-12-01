@@ -36,6 +36,6 @@ class EquipmentConditionHistory extends Model
 
     public function checkedBy(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'checked_by');
+        return $this->belongsTo(User::class, 'checked_by')->withTrashed();
     }
 }

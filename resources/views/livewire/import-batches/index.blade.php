@@ -95,7 +95,7 @@
             <div class="p-6 border-b border-slate-800 flex items-center justify-between">
                 <div>
                     <h3 class="text-lg font-bold text-white">Chi tiết Nhật ký Lỗi — Đợt Import #{{ $selectedBatch->id }}</h3>
-                    <p class="text-xs text-slate-400 mt-0.5">File: {{ $selectedBatch->file_name }} | Người nhập: {{ $selectedBatch->importedBy?->name }}</p>
+                    <p class="text-xs text-slate-400 mt-0.5">File: {{ $selectedBatch->file_name }} | Người nhập: {{ $selectedBatch->importedBy?->name ?? '—' }}</p>
                 </div>
                 <button wire:click="closeModal" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

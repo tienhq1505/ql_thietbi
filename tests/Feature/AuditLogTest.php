@@ -2,20 +2,31 @@
 
 namespace Tests\Feature;
 
+use App\Enums\EquipmentConditionEnum;
+use App\Enums\InventoryItemResultEnum;
+use App\Enums\InventorySessionStatusEnum;
 use App\Livewire\AuditLogs\AuditLogIndex;
+use App\Livewire\Equipment\EquipmentShow;
+use App\Livewire\Profile\ChangePassword;
 use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\EquipmentCategory;
 use App\Models\EquipmentModel;
+use App\Models\ImportBatch;
+use App\Models\InventoryItem;
+use App\Models\InventorySession;
 use App\Models\Location;
 use App\Models\Manufacturer;
 use App\Models\Supplier;
 use App\Models\User;
+use Database\Seeders\DemoEquipmentSeeder;
+use Database\Seeders\DemoMasterDataSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 use RuntimeException;
 use Tests\TestCase;
@@ -280,5 +291,145 @@ class AuditLogTest extends TestCase
 
         $backupFiles = File::files($backupDir);
         $this->assertNotEmpty($backupFiles);
+    }
+
+    public function test_soft_deleted_user_name_is_preserved_in_audit_logs_and_condition_history(): void
+    {
+        $this->seed(DemoMasterDataSeeder::class);
+        $this->seed(DemoEquipmentSeeder::class);
+
+        $admin = User::where('email', 'admin@mems.local')->firstOrFail();
+        $userA = User::factory()->create([
+            'name' => 'Kỹ Thuật Viên Đã Nghỉ',
+            'email' => 'ktv.deleted@mems.local',
+            'status' => 'active',
+        ]);
+        $userA->assignRole('technician');
+
+        $equipment = Equipment::firstOrFail();
+
+        Livewire::actingAs($userA)
+            ->test(EquipmentShow::class, ['id' => $equipment->id])
+            ->set('newCondition', EquipmentConditionEnum::CAN_BAO_TRI->value)
+            ->set('conditionReason', 'Kiểm tra bảo toàn tên sau khi xóa mềm')
+            ->call('updateCondition')
+            ->assertHasNoErrors();
+
+        $log = AuditLog::where('user_id', $userA->id)->latest('id')->firstOrFail();
+
+        // Xóa mềm user A
+        $userA->delete();
+        $this->assertSoftDeleted('users', ['id' => $userA->id]);
+
+        // Mở AuditLogIndex: thấy tên A trong bộ lọc "(đã xóa)", trong bảng và trong modal chi tiết
+        Livewire::actingAs($admin)
+            ->test(AuditLogIndex::class)
+            ->assertSee($userA->name.' (đã xóa)')
+            ->assertSee($userA->name)
+            ->call('viewDetails', $log->id)
+            ->assertSee($userA->name.' ('.$userA->email.')');
+
+        // Mở trang chi tiết thiết bị: vẫn thấy tên user A ở lịch sử tình trạng
+        Livewire::actingAs($admin)
+            ->test(EquipmentShow::class, ['id' => $equipment->id])
+            ->assertSee($userA->name);
+    }
+
+    public function test_soft_deleted_user_does_not_break_inventory_import_batches_and_exports(): void
+    {
+        $this->seed(DemoMasterDataSeeder::class);
+        $this->seed(DemoEquipmentSeeder::class);
+
+        $admin = User::where('email', 'admin@mems.local')->firstOrFail();
+        $userA = User::factory()->create([
+            'name' => 'Nhân Viên Kiểm Kê Cũ',
+            'email' => 'kiemke.deleted@mems.local',
+            'status' => 'active',
+        ]);
+        $userA->assignRole('equipment_dept');
+
+        $equipment = Equipment::firstOrFail();
+
+        $batch = ImportBatch::create([
+            'file_name' => 'test_deleted_user.xlsx',
+            'imported_by' => $userA->id,
+            'total_rows' => 1,
+            'success_rows' => 1,
+            'failed_rows' => 0,
+            'error_details' => [],
+            'status' => 'completed',
+        ]);
+
+        $session = InventorySession::create([
+            'name' => 'Kỳ kiểm kê bảo toàn user',
+            'department_id' => $equipment->department_id,
+            'start_date' => now()->toDateString(),
+            'end_date' => now()->addDays(3)->toDateString(),
+            'status' => InventorySessionStatusEnum::IN_PROGRESS,
+            'created_by' => $userA->id,
+        ]);
+
+        InventoryItem::create([
+            'inventory_session_id' => $session->id,
+            'equipment_id' => $equipment->id,
+            'scanned_code' => $equipment->code,
+            'system_department_id' => $equipment->department_id,
+            'system_location_id' => $equipment->location_id,
+            'result' => InventoryItemResultEnum::THIEU,
+            'checked_by' => $userA->id,
+            'checked_at' => now(),
+        ]);
+
+        // Xóa mềm user A
+        $userA->delete();
+
+        $this->actingAs($admin)->get('/import-batches')->assertStatus(200)->assertSee($userA->name);
+        $this->actingAs($admin)->get('/inventory')->assertStatus(200)->assertSee($userA->name);
+        $this->actingAs($admin)->get('/inventory/'.$session->id)->assertStatus(200)->assertSee($userA->name);
+        $this->actingAs($admin)->get('/inventory/'.$session->id.'/report')->assertStatus(200)->assertSee($userA->name);
+        $this->actingAs($admin)->get('/inventory/'.$session->id.'/export-pdf')->assertStatus(200);
+        $this->actingAs($admin)->get('/inventory/'.$session->id.'/export-excel')->assertStatus(200);
+    }
+
+    public function test_user_changing_own_password_records_single_audit_log_without_exposing_password_or_hash(): void
+    {
+        $user = User::factory()->create([
+            'password' => Hash::make('OldPassword123!'),
+            'status' => 'active',
+        ]);
+        $user->assignRole('using_dept');
+
+        $beforeCount = AuditLog::where('auditable_type', User::class)
+            ->where('auditable_id', $user->id)
+            ->count();
+
+        Livewire::actingAs($user)
+            ->test(ChangePassword::class)
+            ->set('current_password', 'OldPassword123!')
+            ->set('password', 'NewPassword456!')
+            ->set('password_confirmation', 'NewPassword456!')
+            ->call('updatePassword')
+            ->assertHasNoErrors();
+
+        $afterLogs = AuditLog::where('auditable_type', User::class)
+            ->where('auditable_id', $user->id)
+            ->orderByDesc('id')
+            ->get();
+
+        // Đảm bảo chỉ phát sinh đúng 1 bản ghi mới
+        $this->assertCount($beforeCount + 1, $afterLogs);
+
+        $latestLog = $afterLogs->first();
+        $this->assertEquals($user->id, $latestLog->user_id);
+        $this->assertEquals('updated', $latestLog->action);
+        $this->assertEquals(['password' => 'Đã thay đổi mật khẩu'], $latestLog->new_values);
+
+        $serializedOld = json_encode($latestLog->old_values);
+        $serializedNew = json_encode($latestLog->new_values);
+        $freshHash = $user->fresh()->password;
+
+        $this->assertStringNotContainsString('OldPassword123!', $serializedOld.$serializedNew);
+        $this->assertStringNotContainsString('NewPassword456!', $serializedOld.$serializedNew);
+        $this->assertStringNotContainsString($freshHash, $serializedOld.$serializedNew);
     }
 }

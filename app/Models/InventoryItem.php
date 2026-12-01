@@ -51,6 +51,6 @@ class InventoryItem extends Model
 
     public function checker(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'checked_by');
+        return $this->belongsTo(User::class, 'checked_by')->withTrashed();
     }
 }

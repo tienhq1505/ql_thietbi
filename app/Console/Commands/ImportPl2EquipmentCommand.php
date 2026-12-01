@@ -235,8 +235,8 @@ class ImportPl2EquipmentCommand extends Command
 
         // THỰC HIỆN GHI CSDL KHI CÓ OPTION --commit
         if ($isCommit) {
-            $department = Department::where('code', 'CHUA-PHAN-KHOA')->first()
-                ?? Department::create(['code' => 'CHUA-PHAN-KHOA', 'name' => 'Chưa phân khoa', 'short_name' => 'Chưa phân khoa']);
+            $department = Department::unassigned()
+                ?? Department::create(['code' => Department::UNASSIGNED_CODE, 'name' => 'Chưa phân khoa', 'short_name' => 'Chưa phân khoa']);
 
             // Master Data mặc định
             $defaultCat = EquipmentCategory::firstOrCreate(

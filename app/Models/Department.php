@@ -10,6 +10,8 @@ class Department extends Model
 {
     use HasFactory, SoftDeletes;
 
+    public const UNASSIGNED_CODE = 'CHUA-PHAN-KHOA';
+
     protected $fillable = [
         'code',
         'name',
@@ -17,6 +19,11 @@ class Department extends Model
         'phone',
         'head_name',
     ];
+
+    public static function unassigned(): ?self
+    {
+        return static::where('code', self::UNASSIGNED_CODE)->first();
+    }
 
     public function users()
     {

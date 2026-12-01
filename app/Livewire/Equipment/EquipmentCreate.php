@@ -5,7 +5,6 @@ namespace App\Livewire\Equipment;
 use App\Enums\EquipmentConditionEnum;
 use App\Enums\EquipmentStatusEnum;
 use App\Enums\OwnershipTypeEnum;
-use App\Http\Requests\StoreEquipmentRequest;
 use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\EquipmentCategory;
@@ -14,6 +13,7 @@ use App\Models\Location;
 use App\Models\Manufacturer;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Support\EquipmentRules;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Component;
 
@@ -116,8 +116,7 @@ class EquipmentCreate extends Component
 
     public function save()
     {
-        $request = new StoreEquipmentRequest;
-        $validatedData = $this->validate($request->rules());
+        $validatedData = $this->validate(EquipmentRules::rules());
 
         $serial = trim((string) ($validatedData['serial_number'] ?? ''));
         if ($serial === '') {

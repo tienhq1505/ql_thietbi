@@ -21,6 +21,28 @@ enum DocumentTypeEnum: string
     case HIEU_CHUAN = 'hieu_chuan';
     case PHAN_CONG_NGUOI_PHU_TRACH = 'phan_cong_nguoi_phu_trach';
 
+    /**
+     * Danh sách loại hồ sơ hiển thị trên báo cáo tổng hợp hồ sơ thiết bị.
+     *
+     * @return list<self>
+     */
+    public static function reportable(): array
+    {
+        return [
+            self::LY_LICH,
+            self::BIEN_BAN_BAN_GIAO,
+            self::HO_SO_LUU_HANH,
+            self::CO,
+            self::CQ,
+            self::TO_KHAI_HAI_QUAN,
+            self::TAI_LIEU_KY_THUAT_HDSD,
+            self::HO_SO_CONG_BO_DIEU_KIEN_MUA_BAN,
+            self::NHAT_KY_SU_DUNG,
+            self::QUY_TRINH_VAN_HANH,
+            self::HO_SO_BAO_DUONG,
+        ];
+    }
+
     public function label(): string
     {
         return match ($this) {

@@ -1,33 +1,37 @@
 <?php
 
-namespace App\Http\Requests;
+namespace App\Support;
 
+use App\Enums\EquipmentConditionEnum;
 use App\Enums\EquipmentStatusEnum;
 use App\Enums\OwnershipTypeEnum;
 use App\Models\Location;
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-class UpdateEquipmentRequest extends FormRequest
+class EquipmentRules
 {
-    public function authorize(): bool
+    /**
+     * Trả về bộ quy tắc validate dùng chung cho tạo mới và chỉnh sửa thiết bị.
+     *
+     * @return array<string, mixed>
+     */
+    public static function rules(?int $ignoreId = null, bool $includeCondition = true): array
     {
-        $equipment = $this->route('equipment');
+        $codeUnique = Rule::unique('equipment', 'code');
+        $serialUnique = Rule::unique('equipment', 'serial_number');
 
-        return $equipment ? $this->user()->can('update', $equipment) : false;
-    }
+        if ($ignoreId !== null) {
+            $codeUnique->ignore($ignoreId);
+            $serialUnique->ignore($ignoreId);
+        }
 
-    public function rules(): array
-    {
-        $equipmentId = $this->route('equipment')?->id;
-
-        return [
-            'code' => ['required', 'string', 'max:50', 'unique:equipment,code,'.$equipmentId],
+        $rules = [
+            'code' => ['required', 'string', 'max:50', $codeUnique],
             'name' => ['required', 'string', 'max:255'],
             'equipment_model_id' => ['required', 'exists:equipment_models,id'],
             'category_id' => ['required', 'exists:equipment_categories,id'],
             'manufacturer_id' => ['required', 'exists:manufacturers,id'],
-            'serial_number' => ['nullable', 'string', 'max:100', 'unique:equipment,serial_number,'.$equipmentId],
+            'serial_number' => ['nullable', 'string', 'max:100', $serialUnique],
             'manufacture_year' => ['nullable', 'integer', 'min:1970', 'max:'.date('Y')],
             'origin_country' => ['nullable', 'string', 'max:100'],
             'import_date' => ['nullable', 'date'],
@@ -54,11 +58,16 @@ class UpdateEquipmentRequest extends FormRequest
             'manager_id' => ['nullable', 'exists:users,id'],
             'manager_name' => ['nullable', 'string', 'max:255'],
             'status' => ['required', Rule::enum(EquipmentStatusEnum::class)],
-            // condition bị loại khỏi UpdateEquipmentRequest — chỉ đổi qua EquipmentShow::updateCondition
             'ownership_type' => ['nullable', Rule::enum(OwnershipTypeEnum::class)],
             'origin_model_text' => ['nullable', 'string'],
             'source_ref' => ['nullable', 'string', 'max:100'],
             'note' => ['nullable', 'string'],
         ];
+
+        if ($includeCondition) {
+            $rules['condition'] = ['required', Rule::enum(EquipmentConditionEnum::class)];
+        }
+
+        return $rules;
     }
 }

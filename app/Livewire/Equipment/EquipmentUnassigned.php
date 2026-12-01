@@ -46,7 +46,7 @@ class EquipmentUnassigned extends Component
     public function updatedSelectAll($value)
     {
         if ($value) {
-            $unassignedDept = Department::where('code', 'CHUA-PHAN-KHOA')->first();
+            $unassignedDept = Department::unassigned();
             $query = Equipment::where('department_id', $unassignedDept?->id);
 
             if ($this->search) {
@@ -80,7 +80,7 @@ class EquipmentUnassigned extends Component
             'selectedEquipment.min' => 'Vui lòng chọn ít nhất 1 thiết bị.',
         ]);
 
-        $unassignedDept = Department::where('code', 'CHUA-PHAN-KHOA')->first();
+        $unassignedDept = Department::unassigned();
         if ($unassignedDept && (int) $this->target_department_id === (int) $unassignedDept->id) {
             $this->addError('target_department_id', 'Vui lòng chọn một khoa phòng làm việc thực tế (khác Chưa phân khoa).');
 
@@ -124,7 +124,7 @@ class EquipmentUnassigned extends Component
 
     public function render()
     {
-        $unassignedDept = Department::where('code', 'CHUA-PHAN-KHOA')->first();
+        $unassignedDept = Department::unassigned();
         $unassignedDeptId = $unassignedDept ? $unassignedDept->id : null;
 
         $query = Equipment::with(['category', 'manufacturer', 'equipmentModel'])
@@ -143,7 +143,7 @@ class EquipmentUnassigned extends Component
 
         $equipmentList = $query->orderBy('created_at', 'desc')->paginate($this->perPage);
 
-        $departments = Department::where('code', '!=', 'CHUA-PHAN-KHOA')
+        $departments = Department::where('code', '!=', Department::UNASSIGNED_CODE)
             ->orderBy('name')
             ->get();
 

@@ -46,7 +46,7 @@ class DocumentReportIndex extends Component
         $user = auth()->user();
         $isKhoaScope = $user->hasRole('using_dept') && $user->department_id;
 
-        $query = Department::where('code', '!=', 'CHUA-PHAN-KHOA')->orderBy('name');
+        $query = Department::where('code', '!=', Department::UNASSIGNED_CODE)->orderBy('name');
 
         if ($isKhoaScope) {
             $query->where('id', $user->department_id);
@@ -56,19 +56,7 @@ class DocumentReportIndex extends Component
 
         $departments = $query->get();
 
-        $docTypes = [
-            DocumentTypeEnum::LY_LICH,
-            DocumentTypeEnum::BIEN_BAN_BAN_GIAO,
-            DocumentTypeEnum::HO_SO_LUU_HANH,
-            DocumentTypeEnum::CO,
-            DocumentTypeEnum::CQ,
-            DocumentTypeEnum::TO_KHAI_HAI_QUAN,
-            DocumentTypeEnum::TAI_LIEU_KY_THUAT_HDSD,
-            DocumentTypeEnum::HO_SO_CONG_BO_DIEU_KIEN_MUA_BAN,
-            DocumentTypeEnum::NHAT_KY_SU_DUNG,
-            DocumentTypeEnum::QUY_TRINH_VAN_HANH,
-            DocumentTypeEnum::HO_SO_BAO_DUONG,
-        ];
+        $docTypes = DocumentTypeEnum::reportable();
 
         $reportData = [];
         $totalEqCount = 0;
@@ -107,7 +95,7 @@ class DocumentReportIndex extends Component
             ];
         }
 
-        $allDepartmentsList = Department::where('code', '!=', 'CHUA-PHAN-KHOA')->orderBy('name')->get();
+        $allDepartmentsList = Department::where('code', '!=', Department::UNASSIGNED_CODE)->orderBy('name')->get();
 
         return view('livewire.reports.document-report-index', [
             'reportData' => $reportData,

@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\EscapesFormulas;
 use App\Models\InventorySession;
 use App\Models\User;
 use App\Services\InventoryReportService;
@@ -18,6 +19,8 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class InventoryDiscrepancyExport implements FromCollection, ShouldAutoSize, WithHeadings, WithStyles, WithTitle
 {
+    use EscapesFormulas;
+
     public function __construct(
         protected InventorySession $session,
         protected User $user
@@ -71,19 +74,6 @@ class InventoryDiscrepancyExport implements FromCollection, ShouldAutoSize, With
                 'checked_at' => $item->checked_at ? $item->checked_at->format('d/m/Y H:i') : '-',
             ]);
         });
-    }
-
-    public static function escapeFormula(mixed $value): mixed
-    {
-        if (! is_string($value)) {
-            return $value;
-        }
-
-        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@'], true)) {
-            return "'".$value;
-        }
-
-        return $value;
     }
 
     public function styles(Worksheet $sheet): array

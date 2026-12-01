@@ -16,6 +16,7 @@ use App\Models\Manufacturer;
 use App\Models\Supplier;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Unique;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -142,7 +143,7 @@ class MasterDataIndex extends Component
                 break;
             case 'departments':
                 $dept = Department::findOrFail($id);
-                if ($dept->code === 'CHUA-PHAN-KHOA') {
+                if ($dept->code === Department::UNASSIGNED_CODE) {
                     session()->flash('error', 'Không thể sửa khoa Chưa phân khoa hệ thống.');
 
                     return;
@@ -167,10 +168,7 @@ class MasterDataIndex extends Component
         switch ($this->activeTab) {
             case 'categories':
                 $req = new CategoryRequest;
-                $rules = $req->rules();
-                if ($this->editingId) {
-                    $rules['code'][3] = Rule::unique('equipment_categories', 'code')->ignore($this->editingId);
-                }
+                $rules = $this->applyUniqueIgnore($req->rules(), 'equipment_categories');
                 $validated = $this->validate($rules, $req->messages());
 
                 EquipmentCategory::updateOrCreate(['id' => $this->editingId], $validated);
@@ -179,10 +177,7 @@ class MasterDataIndex extends Component
 
             case 'manufacturers':
                 $req = new ManufacturerRequest;
-                $rules = $req->rules();
-                if ($this->editingId) {
-                    $rules['code'][3] = Rule::unique('manufacturers', 'code')->ignore($this->editingId);
-                }
+                $rules = $this->applyUniqueIgnore($req->rules(), 'manufacturers');
                 $validated = $this->validate($rules, $req->messages());
 
                 Manufacturer::updateOrCreate(['id' => $this->editingId], $validated);
@@ -191,10 +186,7 @@ class MasterDataIndex extends Component
 
             case 'models':
                 $req = new EquipmentModelRequest;
-                $rules = $req->rules();
-                if ($this->editingId) {
-                    $rules['code'][3] = Rule::unique('equipment_models', 'code')->ignore($this->editingId);
-                }
+                $rules = $this->applyUniqueIgnore($req->rules(), 'equipment_models');
                 $validated = $this->validate($rules, $req->messages());
 
                 EquipmentModel::updateOrCreate(['id' => $this->editingId], $validated);
@@ -203,10 +195,7 @@ class MasterDataIndex extends Component
 
             case 'suppliers':
                 $req = new SupplierRequest;
-                $rules = $req->rules();
-                if ($this->editingId) {
-                    $rules['code'][3] = Rule::unique('suppliers', 'code')->ignore($this->editingId);
-                }
+                $rules = $this->applyUniqueIgnore($req->rules(), 'suppliers');
                 $validated = $this->validate($rules, $req->messages());
 
                 Supplier::updateOrCreate(['id' => $this->editingId], $validated);
@@ -215,10 +204,7 @@ class MasterDataIndex extends Component
 
             case 'locations':
                 $req = new LocationRequest;
-                $rules = $req->rules();
-                if ($this->editingId) {
-                    $rules['code'][3] = Rule::unique('locations', 'code')->ignore($this->editingId);
-                }
+                $rules = $this->applyUniqueIgnore($req->rules(), 'locations');
                 $validated = $this->validate($rules, $req->messages());
 
                 Location::updateOrCreate(['id' => $this->editingId], $validated);
@@ -228,7 +214,7 @@ class MasterDataIndex extends Component
             case 'departments':
                 if ($this->editingId) {
                     $existingDept = Department::find($this->editingId);
-                    if ($existingDept && $existingDept->code === 'CHUA-PHAN-KHOA') {
+                    if ($existingDept && $existingDept->code === Department::UNASSIGNED_CODE) {
                         session()->flash('error', 'Không thể chỉnh sửa khoa Chưa phân khoa hệ thống.');
                         $this->resetForm();
 
@@ -236,10 +222,7 @@ class MasterDataIndex extends Component
                     }
                 }
                 $req = new DepartmentRequest;
-                $rules = $req->rules();
-                if ($this->editingId) {
-                    $rules['code'][3] = Rule::unique('departments', 'code')->ignore($this->editingId);
-                }
+                $rules = $this->applyUniqueIgnore($req->rules(), 'departments');
                 $validated = $this->validate($rules, $req->messages());
 
                 Department::updateOrCreate(['id' => $this->editingId], $validated);
@@ -248,6 +231,26 @@ class MasterDataIndex extends Component
         }
 
         $this->resetForm();
+    }
+
+    /**
+     * Thay thế rule unique cho cột chỉ định khi đang chỉnh sửa bản ghi (không phụ thuộc chỉ số mảng).
+     */
+    private function applyUniqueIgnore(array $rules, string $table, string $column = 'code'): array
+    {
+        if (! $this->editingId || ! isset($rules[$column])) {
+            return $rules;
+        }
+
+        $rules[$column] = array_map(function ($rule) use ($table, $column) {
+            if ($rule instanceof Unique || (is_string($rule) && str_starts_with($rule, 'unique:'))) {
+                return Rule::unique($table, $column)->ignore($this->editingId);
+            }
+
+            return $rule;
+        }, (array) $rules[$column]);
+
+        return $rules;
     }
 
     public function delete(int $id)
@@ -314,7 +317,7 @@ class MasterDataIndex extends Component
 
             case 'departments':
                 $dept = Department::findOrFail($id);
-                if ($dept->code === 'CHUA-PHAN-KHOA') {
+                if ($dept->code === Department::UNASSIGNED_CODE) {
                     session()->flash('error', 'Không thể xóa khoa Chưa phân khoa hệ thống!');
 
                     return;

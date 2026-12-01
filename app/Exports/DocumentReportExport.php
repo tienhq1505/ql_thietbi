@@ -4,6 +4,7 @@ namespace App\Exports;
 
 use App\Enums\DocumentStatusEnum;
 use App\Enums\DocumentTypeEnum;
+use App\Exports\Concerns\EscapesFormulas;
 use App\Models\Department;
 use App\Models\EquipmentDocument;
 use Illuminate\Support\Enumerable;
@@ -15,6 +16,8 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class DocumentReportExport implements FromCollection, ShouldAutoSize, WithHeadings, WithStyles
 {
+    use EscapesFormulas;
+
     protected ?int $departmentId;
 
     public function __construct(?int $departmentId = null)
@@ -43,21 +46,9 @@ class DocumentReportExport implements FromCollection, ShouldAutoSize, WithHeadin
 
     public function collection(): Enumerable
     {
-        $docTypes = [
-            DocumentTypeEnum::LY_LICH,
-            DocumentTypeEnum::BIEN_BAN_BAN_GIAO,
-            DocumentTypeEnum::HO_SO_LUU_HANH,
-            DocumentTypeEnum::CO,
-            DocumentTypeEnum::CQ,
-            DocumentTypeEnum::TO_KHAI_HAI_QUAN,
-            DocumentTypeEnum::TAI_LIEU_KY_THUAT_HDSD,
-            DocumentTypeEnum::HO_SO_CONG_BO_DIEU_KIEN_MUA_BAN,
-            DocumentTypeEnum::NHAT_KY_SU_DUNG,
-            DocumentTypeEnum::QUY_TRINH_VAN_HANH,
-            DocumentTypeEnum::HO_SO_BAO_DUONG,
-        ];
+        $docTypes = DocumentTypeEnum::reportable();
 
-        $query = Department::where('code', '!=', 'CHUA-PHAN-KHOA')->orderBy('name');
+        $query = Department::where('code', '!=', Department::UNASSIGNED_CODE)->orderBy('name');
         if ($this->departmentId) {
             $query->where('id', $this->departmentId);
         }
@@ -108,19 +99,6 @@ class DocumentReportExport implements FromCollection, ShouldAutoSize, WithHeadin
         $rows->push(array_map([self::class, 'escapeFormula'], $totalRow));
 
         return $rows;
-    }
-
-    public static function escapeFormula(mixed $value): mixed
-    {
-        if (! is_string($value)) {
-            return $value;
-        }
-
-        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@'], true)) {
-            return "'".$value;
-        }
-
-        return $value;
     }
 
     public function styles(Worksheet $sheet): array

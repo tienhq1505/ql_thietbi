@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\EscapesFormulas;
 use App\Models\Equipment;
 use Illuminate\Database\Eloquent\Builder;
 use Maatwebsite\Excel\Concerns\FromQuery;
@@ -12,6 +13,8 @@ use Maatwebsite\Excel\Concerns\WithMapping;
 
 class EquipmentExport implements FromQuery, WithColumnFormatting, WithCustomCsvSettings, WithHeadings, WithMapping
 {
+    use EscapesFormulas;
+
     protected Builder $query;
 
     public function __construct(Builder $query)
@@ -22,19 +25,6 @@ class EquipmentExport implements FromQuery, WithColumnFormatting, WithCustomCsvS
     public function query(): Builder
     {
         return $this->query;
-    }
-
-    public static function escapeFormula(mixed $value): mixed
-    {
-        if (! is_string($value)) {
-            return $value;
-        }
-
-        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@'], true)) {
-            return "'".$value;
-        }
-
-        return $value;
     }
 
     public function headings(): array

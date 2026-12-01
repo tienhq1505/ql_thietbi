@@ -143,7 +143,7 @@ class EquipmentIndex extends Component
 
         // CRITICAL DEPT SCOPING FOR USING_DEPT / KHOA ROLE
         $user = auth()->user();
-        if ($user->hasRole('using_dept') || ($user->can('equipment.view_department') && ! $user->can('equipment.view'))) {
+        if ($user->hasRole('using_dept')) {
             if ($user->department_id) {
                 $query->where('department_id', $user->department_id);
             }

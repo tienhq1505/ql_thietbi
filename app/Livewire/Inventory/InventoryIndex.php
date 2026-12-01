@@ -240,7 +240,7 @@ class InventoryIndex extends Component
 
         $sessions = $query->paginate(15);
 
-        $departments = Department::where('code', '!=', 'CHUA-PHAN-KHOA')->orderBy('name')->get();
+        $departments = Department::where('code', '!=', Department::UNASSIGNED_CODE)->orderBy('name')->get();
 
         $canCreate = ! $user->hasRole('technician');
 

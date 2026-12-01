@@ -13,7 +13,7 @@ class EquipmentPolicy
     public function viewAny(User $user): bool
     {
         return $user->hasAnyRole(['admin', 'equipment_dept', 'technician', 'using_dept', 'directorate'])
-            || $user->hasAnyPermission(['equipment.view', 'equipment.view_department']);
+            || $user->can('equipment.view');
     }
 
     public function view(User $user, Equipment $equipment): bool

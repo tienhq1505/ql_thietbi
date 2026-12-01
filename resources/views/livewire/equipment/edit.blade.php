@@ -83,7 +83,7 @@
 
                 <div>
                     <label class="block text-slate-300 font-semibold mb-1">Năm sản xuất</label>
-                    <input type="number" wire:model="manufacture_year" class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white focus:border-cyan-500">
+                    <input type="number" min="{{ \App\Support\EquipmentRules::MIN_MANUFACTURE_YEAR }}" max="{{ \App\Support\EquipmentRules::maxManufactureYear() }}" wire:model="manufacture_year" class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white focus:border-cyan-500">
                 </div>
             </div>
         </div>

@@ -13,6 +13,7 @@ use App\Models\Location;
 use App\Models\Manufacturer;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Support\EquipmentInputNormalizer;
 use App\Support\EquipmentRules;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Component;
@@ -116,18 +117,10 @@ class EquipmentCreate extends Component
 
     public function save()
     {
+        $this->authorize('create', Equipment::class);
+
         $validatedData = $this->validate(EquipmentRules::rules());
-
-        $serial = trim((string) ($validatedData['serial_number'] ?? ''));
-        if ($serial === '') {
-            $validatedData['serial_number'] = null;
-            $validatedData['serial_pending'] = true;
-        } else {
-            $validatedData['serial_number'] = $serial;
-            $validatedData['serial_pending'] = false;
-        }
-
-        $validatedData['ownership_type'] = $validatedData['ownership_type'] ?? 'mua_sam';
+        $validatedData = EquipmentInputNormalizer::normalize($validatedData);
 
         Equipment::create($validatedData);
 

@@ -13,6 +13,7 @@ use App\Models\Location;
 use App\Models\Manufacturer;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Support\EquipmentInputNormalizer;
 use App\Support\EquipmentRules;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Component;
@@ -103,22 +104,10 @@ class EquipmentEdit extends Component
 
     public function save()
     {
+        $this->authorize('update', $this->equipment);
+
         $validatedData = $this->validate(EquipmentRules::rules($this->equipment->id, includeCondition: false));
-
-        $serial = trim((string) ($validatedData['serial_number'] ?? ''));
-        if ($serial === '') {
-            $validatedData['serial_number'] = null;
-            $validatedData['serial_pending'] = true;
-        } else {
-            $validatedData['serial_number'] = $serial;
-            $validatedData['serial_pending'] = false;
-        }
-
-        $validatedData['location_id'] = ! empty($validatedData['location_id']) ? (int) $validatedData['location_id'] : null;
-        $validatedData['supplier_id'] = ! empty($validatedData['supplier_id']) ? (int) $validatedData['supplier_id'] : null;
-        $validatedData['manager_id'] = ! empty($validatedData['manager_id']) ? (int) $validatedData['manager_id'] : null;
-
-        $validatedData['ownership_type'] = $validatedData['ownership_type'] ?? 'mua_sam';
+        $validatedData = EquipmentInputNormalizer::normalize($validatedData);
 
         $oldDepartmentId = $this->equipment->department_id;
         $newDepartmentId = (int) $validatedData['department_id'];

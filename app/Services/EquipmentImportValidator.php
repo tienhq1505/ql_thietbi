@@ -10,6 +10,7 @@ use App\Models\Equipment;
 use App\Models\EquipmentModel;
 use App\Models\Location;
 use App\Models\Supplier;
+use App\Support\EquipmentRules;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 class EquipmentImportValidator
@@ -166,7 +167,7 @@ class EquipmentImportValidator
             // --- Validation 9: Năm sản xuất & Giá mua ---
             $manufactureYear = null;
             if ($manufactureYearRaw !== null && $manufactureYearRaw !== '') {
-                if (! is_numeric($manufactureYearRaw) || (int) $manufactureYearRaw < 1900 || (int) $manufactureYearRaw > ((int) date('Y') + 1)) {
+                if (! is_numeric($manufactureYearRaw) || (int) $manufactureYearRaw < EquipmentRules::MIN_MANUFACTURE_YEAR || (int) $manufactureYearRaw > EquipmentRules::maxManufactureYear()) {
                     $errors[] = "Năm sản xuất '{$manufactureYearRaw}' không hợp lệ.";
                 } else {
                     $manufactureYear = (int) $manufactureYearRaw;

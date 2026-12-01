@@ -10,6 +10,13 @@ use Illuminate\Validation\Rule;
 
 class EquipmentRules
 {
+    public const MIN_MANUFACTURE_YEAR = 1900;
+
+    public static function maxManufactureYear(): int
+    {
+        return (int) date('Y') + 1;
+    }
+
     /**
      * Trả về bộ quy tắc validate dùng chung cho tạo mới và chỉnh sửa thiết bị.
      *
@@ -32,7 +39,7 @@ class EquipmentRules
             'category_id' => ['required', 'exists:equipment_categories,id'],
             'manufacturer_id' => ['required', 'exists:manufacturers,id'],
             'serial_number' => ['nullable', 'string', 'max:100', $serialUnique],
-            'manufacture_year' => ['nullable', 'integer', 'min:1970', 'max:'.date('Y')],
+            'manufacture_year' => ['nullable', 'integer', 'min:'.self::MIN_MANUFACTURE_YEAR, 'max:'.self::maxManufactureYear()],
             'origin_country' => ['nullable', 'string', 'max:100'],
             'import_date' => ['nullable', 'date'],
             'usage_start_date' => ['nullable', 'date'],

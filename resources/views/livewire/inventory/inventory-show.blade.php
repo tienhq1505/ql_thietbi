@@ -58,9 +58,9 @@
     @endif
 
     <!-- Stats Overview Cards -->
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
         <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 shadow-lg">
-            <span class="text-slate-400 text-xs block">Tổng thiết bị</span>
+            <span class="text-slate-400 text-xs block">Tổng kế hoạch</span>
             <span class="text-xl font-bold text-white mt-0.5 block">{{ $totalCount }}</span>
         </div>
         <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 shadow-lg">
@@ -70,6 +70,10 @@
         <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 shadow-lg">
             <span class="text-emerald-400 text-xs block">✓ Khớp</span>
             <span class="text-xl font-bold text-emerald-400 mt-0.5 block">{{ $matchedCount }}</span>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 shadow-lg">
+            <span class="text-sky-400 text-xs block">⇄ Sai vị trí</span>
+            <span class="text-xl font-bold text-sky-400 mt-0.5 block">{{ $wrongLocationCount }}</span>
         </div>
         <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 shadow-lg">
             <span class="text-rose-400 text-xs block">✗ Thiếu</span>
@@ -86,17 +90,13 @@
     </div>
 
     <!-- Progress bar -->
-    @php
-        $checkedTotal = $totalCount - $untestedCount;
-        $pct = $totalCount > 0 ? round(($checkedTotal / $totalCount) * 100, 1) : 0;
-    @endphp
     <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-xl space-y-2">
         <div class="flex justify-between text-xs">
-            <span class="text-slate-400">Tiến độ kiểm đếm: <strong class="text-white">{{ $checkedTotal }}/{{ $totalCount }}</strong> thiết bị</span>
-            <span class="font-bold text-cyan-400">{{ $pct }}% Hoàn tất</span>
+            <span class="text-slate-400">Tiến độ kiểm đếm kế hoạch: <strong class="text-white">{{ $checkedTotal }}/{{ $totalCount }}</strong> thiết bị (Thừa ngoài danh mục: <strong class="text-purple-400">{{ $excessCount }}</strong>)</span>
+            <span class="font-bold text-cyan-400">{{ $progressPct }}% Hoàn tất</span>
         </div>
         <div class="w-full bg-slate-950 rounded-full h-2.5 overflow-hidden border border-slate-800">
-            <div class="bg-gradient-to-r from-cyan-500 to-emerald-400 h-2.5 rounded-full transition-all duration-300" style="width: {{ min(100, $pct) }}%"></div>
+            <div class="bg-gradient-to-r from-cyan-500 to-emerald-400 h-2.5 rounded-full transition-all duration-300" style="width: {{ min(100, $progressPct) }}%"></div>
         </div>
     </div>
 
@@ -226,6 +226,7 @@
                     <option value="">-- Tất cả kết quả --</option>
                     <option value="untested">Chưa kiểm</option>
                     <option value="khop">Khớp</option>
+                    <option value="sai_vi_tri">Sai vị trí</option>
                     <option value="thieu">Thiếu</option>
                     <option value="thua">Thừa</option>
                     <option value="hong">Hỏng</option>
@@ -272,9 +273,16 @@
                             </td>
                             <td class="p-4 text-center whitespace-nowrap">
                                 @if($item->result)
-                                    <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold {{ $item->result->badgeClass() }}">
-                                        {{ $item->result->label() }}
-                                    </span>
+                                    <div class="inline-flex flex-wrap items-center justify-center gap-1">
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold {{ $item->result->badgeClass() }}">
+                                            {{ $item->result->label() }}
+                                        </span>
+                                        @if($item->isBroken() && $item->result !== \App\Enums\InventoryItemResultEnum::HONG)
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                                                ⚠ Hỏng
+                                            </span>
+                                        @endif
+                                    </div>
                                 @else
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-400 border border-slate-700/60">
                                         Chưa kiểm
@@ -294,9 +302,16 @@
                             </td>
                             <td class="p-4 text-center whitespace-nowrap">
                                 @if(!$session->isCompleted())
-                                    <button wire:click="openBrokenModal({{ $item->id }})" class="px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20 text-xs font-semibold transition" title="Báo thiết bị hư hỏng">
-                                        Báo hỏng
-                                    </button>
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <button wire:click="openBrokenModal({{ $item->id }})" class="px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20 text-xs font-semibold transition" title="Báo thiết bị hư hỏng">
+                                            Báo hỏng
+                                        </button>
+                                        @if($item->result !== null)
+                                            <button wire:click="revertItem({{ $item->id }})" wire:confirm="Bạn có chắc chắn muốn hoàn tác kết quả kiểm kê của thiết bị này?" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition" title="Hoàn tác kết quả kiểm kê">
+                                                Hoàn tác
+                                            </button>
+                                        @endif
+                                    </div>
                                 @else
                                     <span class="text-xs text-slate-600">Đã khóa</span>
                                 @endif

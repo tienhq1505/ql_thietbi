@@ -51,7 +51,7 @@ class EquipmentLabelController
 
         // using_dept scope check (same logic as InventoryShow)
         if ($user->hasRole('using_dept')) {
-            if (! $user->department_id || ! $session->department_id || $session->department_id !== $user->department_id) {
+            if (! $user->department_id || ! $session->department_id || (int) $session->department_id !== (int) $user->department_id) {
                 abort(403, 'Bạn không có quyền truy cập kỳ kiểm kê của khoa khác.');
             }
         }

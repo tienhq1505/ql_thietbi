@@ -6,13 +6,16 @@ use App\Enums\EquipmentConditionEnum;
 use App\Enums\InventoryItemResultEnum;
 use App\Enums\InventorySessionStatusEnum;
 use App\Livewire\Concerns\AuthorizesLivewireAccess;
+use App\Models\AuditLog;
 use App\Models\Equipment;
 use App\Models\InventoryItem;
 use App\Models\InventorySession;
 use App\Services\EquipmentConditionService;
+use App\Services\InventoryReportService;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -167,7 +170,8 @@ class InventoryShow extends Component
         }
 
         // 3. Check if equipment is already in the inventory session
-        $existingItem = InventoryItem::where('inventory_session_id', $this->session->id)
+        $existingItem = InventoryItem::with('systemLocation')
+            ->where('inventory_session_id', $this->session->id)
             ->where('equipment_id', $equipment->id)
             ->first();
 
@@ -180,17 +184,31 @@ class InventoryShow extends Component
                 return;
             }
 
-            // Mark as matched
+            $actualLoc = trim($this->actualLocation);
+            $sysLoc = trim((string) ($existingItem->systemLocation?->name ?? ''));
+            $isWrongLocation = $actualLoc !== ''
+                && $sysLoc !== ''
+                && $this->normalizeLocationText($actualLoc) !== $this->normalizeLocationText($sysLoc);
+
+            $result = $isWrongLocation
+                ? InventoryItemResultEnum::SAI_VI_TRI
+                : InventoryItemResultEnum::KHOP;
+
             $existingItem->update([
-                'result' => InventoryItemResultEnum::KHOP,
-                'actual_location' => $this->actualLocation ?: null,
+                'result' => $result,
+                'actual_location' => $actualLoc !== '' ? $actualLoc : null,
                 'note' => $this->scanNote ?: null,
                 'checked_by' => auth()->id(),
                 'checked_at' => now(),
             ]);
 
-            $this->scanSuccessMessage = "✓ Đã xác nhận KHỚP thiết bị: {$equipment->name} ({$equipment->code})";
-            session()->flash('scan_success', $this->scanSuccessMessage);
+            if ($isWrongLocation) {
+                $this->scanWarningMessage = "⚠ Đã ghi nhận SAI VỊ TRÍ thiết bị: {$equipment->name} ({$equipment->code}) — Sổ sách: {$sysLoc}, Thực tế: {$actualLoc}";
+                session()->flash('scan_warning', $this->scanWarningMessage);
+            } else {
+                $this->scanSuccessMessage = "✓ Đã xác nhận KHỚP thiết bị: {$equipment->name} ({$equipment->code})";
+                session()->flash('scan_success', $this->scanSuccessMessage);
+            }
             $this->reset(['manualCode', 'actualLocation', 'scanNote']);
 
             return;
@@ -204,7 +222,7 @@ class InventoryShow extends Component
                 'scanned_code' => $equipment->code,
                 'system_department_id' => $equipment->department_id,
                 'system_location_id' => $equipment->location_id,
-                'actual_location' => $this->actualLocation ?: null,
+                'actual_location' => trim($this->actualLocation) ?: null,
                 'result' => InventoryItemResultEnum::THUA,
                 'note' => $this->scanNote ?: 'Thiết bị thừa / ngoài danh mục kế hoạch kiểm kê',
                 'checked_by' => auth()->id(),
@@ -215,9 +233,27 @@ class InventoryShow extends Component
             session()->flash('scan_warning', $this->scanWarningMessage);
             $this->reset(['manualCode', 'actualLocation', 'scanNote']);
         } catch (QueryException $e) {
-            $this->scanWarningMessage = "Thiết bị '{$equipment->name}' ({$equipment->code}) đã tồn tại trong đợt kiểm kê này.";
-            session()->flash('scan_warning', $this->scanWarningMessage);
+            $msg = $e->getMessage();
+            if (str_contains($msg, 'UNIQUE constraint failed') || str_contains($msg, 'Duplicate entry')) {
+                $this->scanWarningMessage = "Thiết bị '{$equipment->name}' ({$equipment->code}) đã tồn tại trong đợt kiểm kê này.";
+                session()->flash('scan_warning', $this->scanWarningMessage);
+
+                return;
+            }
+
+            throw $e;
         }
+    }
+
+    /**
+     * Chuẩn hóa tên vị trí để so sánh: gom khoảng trắng thừa, bỏ dấu và đưa về chữ thường.
+     */
+    protected function normalizeLocationText(string $value): string
+    {
+        $collapsed = preg_replace('/\s+/', ' ', trim($value)) ?? trim($value);
+        $replaced = str_replace(['đ', 'Đ'], ['d', 'd'], $collapsed);
+
+        return mb_strtolower(Str::ascii($replaced));
     }
 
     /**
@@ -271,31 +307,86 @@ class InventoryShow extends Component
             abort(403, 'Bạn không có quyền thao tác trên thiết bị này.');
         }
 
-        // 1. Update inventory item result to HONG
-        $item->update([
-            'result' => InventoryItemResultEnum::HONG,
-            'note' => $this->brokenReason.($this->brokenNote ? ' (Ghi chú: '.$this->brokenNote.')' : ''),
-            'checked_by' => auth()->id(),
-            'checked_at' => now(),
-        ]);
-
-        // 2. Check if user is authorized to update equipment condition
         $user = auth()->user();
-        if ($equipment && $user->can('updateCondition', $equipment)) {
-            // Update equipment condition & record history via shared service
-            $conditionService->updateCondition(
-                $equipment,
-                EquipmentConditionEnum::HONG,
-                $this->brokenReason,
-                $this->brokenNote,
-                $user
-            );
+        $canUpdateCondition = $equipment && $user->can('updateCondition', $equipment);
+        $noteText = $this->brokenReason.($this->brokenNote ? ' (Ghi chú: '.$this->brokenNote.')' : '');
+
+        DB::transaction(function () use ($item, $equipment, $canUpdateCondition, $conditionService, $user, $noteText) {
+            // Giữ nguyên result nếu đã có (VD: thua, khop, sai_vi_tri); chỉ gán HONG nếu chưa kiểm (null)
+            $item->update([
+                'result' => $item->result ?? InventoryItemResultEnum::HONG,
+                'is_broken' => true,
+                'note' => $noteText,
+                'checked_by' => $user->id,
+                'checked_at' => now(),
+            ]);
+
+            if ($canUpdateCondition) {
+                $conditionService->updateCondition(
+                    $equipment,
+                    EquipmentConditionEnum::HONG,
+                    $this->brokenReason,
+                    $this->brokenNote,
+                    $user
+                );
+            }
+        });
+
+        $this->clearScanMessages();
+        if ($canUpdateCondition) {
+            $this->scanSuccessMessage = "Đã đánh dấu HỎNG thiết bị: {$item->equipment?->name} ({$item->scanned_code})";
+            session()->flash('scan_success', $this->scanSuccessMessage);
+        } else {
+            $this->scanWarningMessage = "Đã ghi nhận trên biên bản; tình trạng máy chưa đổi, cần kỹ thuật viên xác nhận ({$item->scanned_code}).";
+            session()->flash('scan_warning', $this->scanWarningMessage);
+        }
+        $this->closeBrokenModal();
+    }
+
+    /**
+     * Hoàn tác kết quả kiểm kê của một mục khi kỳ còn đang mở.
+     */
+    public function revertItem(int $itemId): void
+    {
+        if ($this->session->isCompleted()) {
+            abort(403, 'Kỳ kiểm kê đã được chốt hoàn tất, không thể hoàn tác.');
+        }
+
+        $user = auth()->user();
+        if (! $user || ! $user->can('inventory.manage')) {
+            abort(403, 'Bạn không có quyền hoàn tác kết quả kiểm kê.');
+        }
+
+        $item = $this->session->items()->with('equipment')->findOrFail($itemId);
+
+        if ($item->equipment && ! $user->can('view', $item->equipment)) {
+            abort(403, 'Bạn không có quyền thao tác trên thiết bị này.');
+        }
+
+        $wasBroken = $item->isBroken();
+        $code = $item->scanned_code ?: ($item->equipment?->code ?? '');
+
+        if ($item->result === InventoryItemResultEnum::THUA) {
+            $item->delete();
+        } else {
+            $item->update([
+                'result' => null,
+                'is_broken' => false,
+                'actual_location' => null,
+                'note' => null,
+                'checked_by' => null,
+                'checked_at' => null,
+            ]);
         }
 
         $this->clearScanMessages();
-        $this->scanSuccessMessage = "Đã đánh dấu HỎNG thiết bị: {$item->equipment?->name} ({$item->scanned_code})";
-        session()->flash('scan_success', $this->scanSuccessMessage);
-        $this->closeBrokenModal();
+        if ($wasBroken) {
+            $this->scanWarningMessage = "Đã hoàn tác mục kiểm kê ({$code}). Lưu ý: tình trạng thiết bị không bị thay đổi.";
+            session()->flash('scan_warning', $this->scanWarningMessage);
+        } else {
+            $this->scanSuccessMessage = "Đã hoàn tác kết quả kiểm kê cho thiết bị ({$code}).";
+            session()->flash('scan_success', $this->scanSuccessMessage);
+        }
     }
 
     /**
@@ -312,7 +403,7 @@ class InventoryShow extends Component
 
         // 2. Using dept can only complete their own department session
         if ($user->hasRole('using_dept')) {
-            if (! $user->department_id || ! $this->session->department_id || $this->session->department_id !== $user->department_id) {
+            if (! $user->department_id || ! $this->session->department_id || (int) $this->session->department_id !== (int) $user->department_id) {
                 abort(403, 'Khoa sử dụng không có quyền chốt kỳ kiểm kê của khoa khác.');
             }
         }
@@ -326,9 +417,9 @@ class InventoryShow extends Component
             return;
         }
 
-        DB::transaction(function () {
+        DB::transaction(function () use ($user) {
             // Chuyển toàn bộ các mục chưa kiểm (result IS NULL) thành THIẾU
-            InventoryItem::where('inventory_session_id', $this->session->id)
+            $missingCount = InventoryItem::where('inventory_session_id', $this->session->id)
                 ->whereNull('result')
                 ->update([
                     'result' => InventoryItemResultEnum::THIEU->value,
@@ -338,6 +429,19 @@ class InventoryShow extends Component
                 'status' => InventorySessionStatusEnum::COMPLETED,
                 'completed_at' => now(),
             ]);
+
+            if ($missingCount > 0) {
+                AuditLog::create([
+                    'user_id' => $user->id,
+                    'action' => 'updated',
+                    'auditable_type' => InventorySession::class,
+                    'auditable_id' => $this->session->id,
+                    'old_values' => ['untested_items' => $missingCount],
+                    'new_values' => ['marked_missing_on_complete' => $missingCount],
+                    'ip_address' => request()?->ip(),
+                    'created_at' => now(),
+                ]);
+            }
         });
 
         $this->session->refresh();
@@ -346,6 +450,7 @@ class InventoryShow extends Component
 
     public function render()
     {
+        $user = auth()->user();
         $query = InventoryItem::with(['equipment.category', 'systemDepartment', 'systemLocation', 'checker'])
             ->where('inventory_session_id', $this->session->id);
 
@@ -362,6 +467,11 @@ class InventoryShow extends Component
         if ($this->resultFilter) {
             if ($this->resultFilter === 'untested') {
                 $query->whereNull('result');
+            } elseif ($this->resultFilter === 'hong') {
+                $query->where(function ($q) {
+                    $q->where('result', InventoryItemResultEnum::HONG->value)
+                        ->orWhere('is_broken', true);
+                });
             } else {
                 $query->where('result', $this->resultFilter);
             }
@@ -371,26 +481,22 @@ class InventoryShow extends Component
             ->orderBy('id')
             ->paginate(25);
 
-        // Stats calculation
-        $totalCount = $this->session->items()->count();
-        $matchedCount = $this->session->items()->where('result', InventoryItemResultEnum::KHOP->value)->count();
-        $missingCount = $this->session->items()->where('result', InventoryItemResultEnum::THIEU->value)->count();
-        $excessCount = $this->session->items()->where('result', InventoryItemResultEnum::THUA->value)->count();
-        $brokenCount = $this->session->items()->where('result', InventoryItemResultEnum::HONG->value)->count();
-        $untestedCount = $this->session->items()->whereNull('result')->count();
+        $stats = app(InventoryReportService::class)->calculateStats($this->session, $user);
 
-        $user = auth()->user();
         $canComplete = ! $user->hasRole('technician') && ! $user->hasRole('directorate')
-            && (! $user->hasRole('using_dept') || ($user->department_id && $this->session->department_id === $user->department_id));
+            && (! $user->hasRole('using_dept') || ($user->department_id && (int) $this->session->department_id === (int) $user->department_id));
 
         return view('livewire.inventory.inventory-show', [
             'items' => $items,
-            'totalCount' => $totalCount,
-            'matchedCount' => $matchedCount,
-            'missingCount' => $missingCount,
-            'excessCount' => $excessCount,
-            'brokenCount' => $brokenCount,
-            'untestedCount' => $untestedCount,
+            'totalCount' => $stats['total'],
+            'matchedCount' => $stats['matched'],
+            'wrongLocationCount' => $stats['wrong_location'],
+            'missingCount' => $stats['missing'],
+            'excessCount' => $stats['excess'],
+            'brokenCount' => $stats['broken'],
+            'untestedCount' => $stats['untested'],
+            'checkedTotal' => $stats['checked_total'],
+            'progressPct' => $stats['progress_pct'],
             'canComplete' => $canComplete,
         ])->layout('components.layouts.app', ['title' => 'Kiểm kê: '.$this->session->name.' - MEMS']);
     }

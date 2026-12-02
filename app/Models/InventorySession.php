@@ -31,7 +31,7 @@ class InventorySession extends Model
 
     public function department(): BelongsTo
     {
-        return $this->belongsTo(Department::class);
+        return $this->belongsTo(Department::class)->withTrashed();
     }
 
     public function creator(): BelongsTo
@@ -56,6 +56,10 @@ class InventorySession extends Model
 
     public function getScopeNameAttribute(): string
     {
-        return $this->department ? $this->department->name : 'Toàn bệnh viện';
+        if ($this->department_id === null) {
+            return 'Toàn bệnh viện';
+        }
+
+        return $this->department?->name ?? 'Khoa đã xóa (#'.$this->department_id.')';
     }
 }

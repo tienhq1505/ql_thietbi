@@ -7,6 +7,7 @@ use App\Enums\EquipmentStatusEnum;
 use App\Enums\InventoryItemResultEnum;
 use App\Enums\InventorySessionStatusEnum;
 use App\Livewire\Inventory\InventoryIndex;
+use App\Livewire\Inventory\InventoryReport;
 use App\Livewire\Inventory\InventoryShow;
 use App\Models\Department;
 use App\Models\Equipment;
@@ -666,5 +667,294 @@ class InventoryTest extends TestCase
             ->set('end_date', now()->addDays(3)->format('Y-m-d'))
             ->call('createSession')
             ->assertSessionHas('message', 'Đã khởi tạo kỳ kiểm kê "Kỳ đếm thiết bị" với 2 thiết bị thành công.');
+    }
+
+    public function test_progress_excludes_excess_and_missing_and_matches_inventory_report(): void
+    {
+        $session = InventorySession::create([
+            'name' => 'Kỳ tiến độ chuẩn',
+            'department_id' => $this->knoiDept->id,
+            'start_date' => now()->toDateString(),
+            'end_date' => now()->addDays(5)->toDateString(),
+            'status' => InventorySessionStatusEnum::IN_PROGRESS,
+            'created_by' => $this->admin->id,
+        ]);
+
+        // 4 máy trong kế hoạch
+        for ($i = 1; $i <= 4; $i++) {
+            $eq = $this->createEquipment($this->knoiDept, "TB-PROG-0{$i}");
+            InventoryItem::create([
+                'inventory_session_id' => $session->id,
+                'equipment_id' => $eq->id,
+                'scanned_code' => $eq->code,
+                'system_department_id' => $this->knoiDept->id,
+                'result' => $i === 1 ? InventoryItemResultEnum::KHOP : null,
+            ]);
+        }
+
+        // 2 máy thừa ngoài danh mục
+        for ($j = 1; $j <= 2; $j++) {
+            $extraEq = $this->createEquipment($this->kngoaiDept, "TB-EXTRA-0{$j}");
+            InventoryItem::create([
+                'inventory_session_id' => $session->id,
+                'equipment_id' => $extraEq->id,
+                'scanned_code' => $extraEq->code,
+                'system_department_id' => $this->kngoaiDept->id,
+                'result' => InventoryItemResultEnum::THUA,
+            ]);
+        }
+
+        // Kế hoạch 4, khớp 1, thừa 2 => tiến độ phải là 25% (1/4) và khớp giữa InventoryShow & InventoryReport
+        Livewire::actingAs($this->admin)
+            ->test(InventoryShow::class, ['session' => $session])
+            ->assertViewHas('totalCount', 4)
+            ->assertViewHas('checkedTotal', 1)
+            ->assertViewHas('excessCount', 2)
+            ->assertViewHas('progressPct', 25.0);
+
+        Livewire::actingAs($this->admin)
+            ->test(InventoryReport::class, ['session' => $session])
+            ->assertViewHas('totalCount', 4)
+            ->assertViewHas('checkedTotal', 1)
+            ->assertViewHas('excessCount', 2)
+            ->assertViewHas('progressPct', 25.0);
+
+        // Chốt kỳ: 3 máy chưa kiểm thành THIEU, tiến độ vẫn phải là 25% (không nhảy lên 100%)
+        Livewire::actingAs($this->admin)
+            ->test(InventoryShow::class, ['session' => $session])
+            ->call('completeSession')
+            ->assertViewHas('missingCount', 3)
+            ->assertViewHas('checkedTotal', 1)
+            ->assertViewHas('progressPct', 25.0);
+
+        // Kiểm tra AuditLog tóm tắt khi chốt kỳ
+        $this->assertDatabaseHas('audit_logs', [
+            'auditable_type' => InventorySession::class,
+            'auditable_id' => $session->id,
+            'action' => 'updated',
+        ]);
+    }
+
+    public function test_scanning_actual_location_detects_sai_vi_tri_and_normalizes_whitespace_case_accents(): void
+    {
+        $loc = Location::create([
+            'code' => 'LOC-PK1',
+            'name' => 'Phòng Khám 1',
+            'department_id' => $this->knoiDept->id,
+        ]);
+
+        $eq1 = $this->createEquipment($this->knoiDept, 'TB-LOC-01');
+        $eq1->update(['location_id' => $loc->id]);
+
+        $eq2 = $this->createEquipment($this->knoiDept, 'TB-LOC-02');
+        $eq2->update(['location_id' => $loc->id]);
+
+        $session = InventorySession::create([
+            'name' => 'Kỳ kiểm vị trí',
+            'department_id' => $this->knoiDept->id,
+            'start_date' => now()->toDateString(),
+            'end_date' => now()->addDays(5)->toDateString(),
+            'status' => InventorySessionStatusEnum::IN_PROGRESS,
+            'created_by' => $this->admin->id,
+        ]);
+
+        $item1 = InventoryItem::create([
+            'inventory_session_id' => $session->id,
+            'equipment_id' => $eq1->id,
+            'scanned_code' => $eq1->code,
+            'system_department_id' => $this->knoiDept->id,
+            'system_location_id' => $loc->id,
+        ]);
+
+        $item2 = InventoryItem::create([
+            'inventory_session_id' => $session->id,
+            'equipment_id' => $eq2->id,
+            'scanned_code' => $eq2->code,
+            'system_department_id' => $this->knoiDept->id,
+            'system_location_id' => $loc->id,
+        ]);
+
+        // Nhập vị trí trùng sau khi bỏ dấu, hoa thường, khoảng trắng thừa => KHOP
+        Livewire::actingAs($this->admin)
+            ->test(InventoryShow::class, ['session' => $session])
+            ->set('manualCode', $eq1->code)
+            ->set('actualLocation', '  phong   kham 1 ')
+            ->call('submitManualCode');
+
+        $this->assertEquals(InventoryItemResultEnum::KHOP, $item1->fresh()->result);
+
+        // Nhập vị trí khác => SAI_VI_TRI
+        Livewire::actingAs($this->admin)
+            ->test(InventoryShow::class, ['session' => $session])
+            ->set('manualCode', $eq2->code)
+            ->set('actualLocation', 'Phòng Hồi Sức')
+            ->call('submitManualCode');
+
+        $this->assertEquals(InventoryItemResultEnum::SAI_VI_TRI, $item2->fresh()->result);
+    }
+
+    public function test_marking_excess_item_broken_keeps_thua_and_sets_is_broken_and_using_dept_notice(): void
+    {
+        $eq = $this->createEquipment($this->knoiDept, 'TB-EXCESS-BRK-01');
+        $session = InventorySession::create([
+            'name' => 'Kỳ hỏng mục thừa',
+            'department_id' => $this->knoiDept->id,
+            'start_date' => now()->toDateString(),
+            'end_date' => now()->addDays(5)->toDateString(),
+            'status' => InventorySessionStatusEnum::IN_PROGRESS,
+            'created_by' => $this->admin->id,
+        ]);
+
+        $excessItem = InventoryItem::create([
+            'inventory_session_id' => $session->id,
+            'equipment_id' => $eq->id,
+            'scanned_code' => $eq->code,
+            'system_department_id' => $this->knoiDept->id,
+            'result' => InventoryItemResultEnum::THUA,
+        ]);
+
+        // using_dept đánh dấu hỏng mục THUA -> giữ nguyên result = thua, is_broken = true, hiện thông báo rõ
+        Livewire::actingAs($this->khoa)
+            ->test(InventoryShow::class, ['session' => $session])
+            ->call('openBrokenModal', $excessItem->id)
+            ->set('brokenReason', 'Hỏng nguồn')
+            ->call('confirmMarkBroken')
+            ->assertSee('Đã ghi nhận trên biên bản; tình trạng máy chưa đổi, cần kỹ thuật viên xác nhận')
+            ->assertViewHas('excessCount', 1)
+            ->assertViewHas('brokenCount', 1);
+
+        $excessItem->refresh();
+        $this->assertEquals(InventoryItemResultEnum::THUA, $excessItem->result);
+        $this->assertTrue($excessItem->is_broken);
+        $this->assertEquals(EquipmentConditionEnum::DANG_HOAT_DONG, $eq->fresh()->condition);
+    }
+
+    public function test_revert_item_behavior_and_restrictions(): void
+    {
+        $eq1 = $this->createEquipment($this->knoiDept, 'TB-REV-01');
+        $eq2 = $this->createEquipment($this->knoiDept, 'TB-REV-02');
+        $otherEq = $this->createEquipment($this->kngoaiDept, 'TB-REV-OTHER');
+
+        $session = InventorySession::create([
+            'name' => 'Kỳ test hoàn tác',
+            'department_id' => $this->knoiDept->id,
+            'start_date' => now()->toDateString(),
+            'end_date' => now()->addDays(5)->toDateString(),
+            'status' => InventorySessionStatusEnum::IN_PROGRESS,
+            'created_by' => $this->admin->id,
+        ]);
+
+        $otherSession = InventorySession::create([
+            'name' => 'Kỳ khác',
+            'department_id' => $this->kngoaiDept->id,
+            'start_date' => now()->toDateString(),
+            'end_date' => now()->addDays(5)->toDateString(),
+            'status' => InventorySessionStatusEnum::IN_PROGRESS,
+            'created_by' => $this->admin->id,
+        ]);
+
+        $plannedItem = InventoryItem::create([
+            'inventory_session_id' => $session->id,
+            'equipment_id' => $eq1->id,
+            'scanned_code' => $eq1->code,
+            'system_department_id' => $this->knoiDept->id,
+            'result' => InventoryItemResultEnum::HONG,
+            'is_broken' => true,
+            'checked_by' => $this->admin->id,
+            'checked_at' => now(),
+        ]);
+
+        $excessItem = InventoryItem::create([
+            'inventory_session_id' => $session->id,
+            'equipment_id' => $eq2->id,
+            'scanned_code' => $eq2->code,
+            'system_department_id' => $this->knoiDept->id,
+            'result' => InventoryItemResultEnum::THUA,
+        ]);
+
+        $foreignItem = InventoryItem::create([
+            'inventory_session_id' => $otherSession->id,
+            'equipment_id' => $otherEq->id,
+            'scanned_code' => $otherEq->code,
+            'system_department_id' => $this->kngoaiDept->id,
+            'result' => InventoryItemResultEnum::KHOP,
+        ]);
+
+        // Hoàn tác mục từng báo hỏng -> reset và hiện cảnh báo tình trạng máy không đổi
+        Livewire::actingAs($this->admin)
+            ->test(InventoryShow::class, ['session' => $session])
+            ->call('revertItem', $plannedItem->id)
+            ->assertSee('tình trạng thiết bị không bị thay đổi');
+
+        $plannedItem->refresh();
+        $this->assertNull($plannedItem->result);
+        $this->assertFalse($plannedItem->is_broken);
+
+        // Hoàn tác mục THUA -> xóa bản ghi
+        Livewire::actingAs($this->admin)
+            ->test(InventoryShow::class, ['session' => $session])
+            ->call('revertItem', $excessItem->id);
+        $this->assertDatabaseMissing('inventory_items', ['id' => $excessItem->id]);
+
+        // Mục không thuộc kỳ -> ModelNotFoundException (404)
+        try {
+            Livewire::actingAs($this->admin)
+                ->test(InventoryShow::class, ['session' => $session])
+                ->call('revertItem', $foreignItem->id);
+            $this->fail('Phải báo lỗi khi hoàn tác mục thuộc kỳ khác');
+        } catch (ModelNotFoundException $e) {
+            $this->assertTrue(true);
+        }
+
+        // Chốt kỳ -> hoàn tác bị chặn 403
+        $session->update(['status' => InventorySessionStatusEnum::COMPLETED, 'completed_at' => now()]);
+        Livewire::actingAs($this->admin)
+            ->test(InventoryShow::class, ['session' => $session])
+            ->call('revertItem', $plannedItem->id)
+            ->assertForbidden();
+    }
+
+    public function test_cannot_create_duplicate_in_progress_session_for_same_scope_and_warns_on_overlap(): void
+    {
+        // Tạo kỳ Khoa Nội đang mở -> thành công
+        Livewire::actingAs($this->admin)
+            ->test(InventoryIndex::class)
+            ->set('name', 'Kỳ Khoa Nội 1')
+            ->set('department_id', $this->knoiDept->id)
+            ->set('start_date', now()->toDateString())
+            ->set('end_date', now()->addDays(3)->toDateString())
+            ->call('createSession')
+            ->assertHasNoErrors();
+
+        // Tạo kỳ thứ 2 cho cùng Khoa Nội khi kỳ 1 chưa chốt -> bị chặn
+        Livewire::actingAs($this->admin)
+            ->test(InventoryIndex::class)
+            ->set('name', 'Kỳ Khoa Nội 2')
+            ->set('department_id', $this->knoiDept->id)
+            ->set('start_date', now()->toDateString())
+            ->set('end_date', now()->addDays(3)->toDateString())
+            ->call('createSession')
+            ->assertHasErrors(['department_id']);
+
+        // Tạo kỳ Toàn bệnh viện khi có kỳ khoa đang mở -> cho tạo kèm cảnh báo (không chặn)
+        Livewire::actingAs($this->admin)
+            ->test(InventoryIndex::class)
+            ->set('name', 'Kỳ Toàn Viện 1')
+            ->set('department_id', null)
+            ->set('start_date', now()->toDateString())
+            ->set('end_date', now()->addDays(3)->toDateString())
+            ->call('createSession')
+            ->assertHasNoErrors()
+            ->assertSessionHas('warning');
+
+        // Tạo kỳ Toàn bệnh viện thứ 2 khi kỳ Toàn viện 1 chưa chốt -> bị chặn
+        Livewire::actingAs($this->admin)
+            ->test(InventoryIndex::class)
+            ->set('name', 'Kỳ Toàn Viện 2')
+            ->set('department_id', null)
+            ->set('start_date', now()->toDateString())
+            ->set('end_date', now()->addDays(3)->toDateString())
+            ->call('createSession')
+            ->assertHasErrors(['department_id']);
     }
 }

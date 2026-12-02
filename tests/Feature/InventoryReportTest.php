@@ -374,14 +374,14 @@ class InventoryReportTest extends TestCase
         Livewire::actingAs($this->admin)
             ->test(InventoryReport::class, ['session' => $session])
             ->assertSet('session.id', $session->id)
-            ->assertViewHas('totalCount', 6)
+            ->assertViewHas('totalCount', 5)
             ->assertViewHas('matchedCount', 2)
             ->assertViewHas('missingCount', 1)
             ->assertViewHas('excessCount', 1)
             ->assertViewHas('brokenCount', 1)
             ->assertViewHas('untestedCount', 1)
-            ->assertViewHas('checkedTotal', 5)
-            ->assertViewHas('progressPct', 83.3);
+            ->assertViewHas('checkedTotal', 3)
+            ->assertViewHas('progressPct', 60.0);
     }
 
     public function test_excel_export_returns_200_and_contains_discrepancy_data(): void
@@ -440,5 +440,55 @@ class InventoryReportTest extends TestCase
             ->get(route('inventory.report', $session->id))
             ->assertOk()
             ->assertSee('TB-NGOAI-SECRET');
+    }
+
+    public function test_transferred_equipment_remains_in_old_department_report_while_foreign_excess_remains_hidden(): void
+    {
+        $session = $this->createSession($this->knoiDept);
+
+        $transferredEq = $this->createEquipment($this->knoiDept, 'TB-TRANS-01', 'Máy điều chuyển giữa kỳ');
+        InventoryItem::create([
+            'inventory_session_id' => $session->id,
+            'equipment_id' => $transferredEq->id,
+            'scanned_code' => $transferredEq->code,
+            'system_department_id' => $this->knoiDept->id,
+            'result' => InventoryItemResultEnum::THIEU,
+        ]);
+
+        // Điều chuyển máy sang Khoa Ngoại giữa kỳ
+        $transferredEq->update(['department_id' => $this->kngoaiDept->id]);
+
+        // Mục thừa của Khoa Ngoại
+        $foreignEq = $this->createEquipment($this->kngoaiDept, 'TB-FOREIGN-EXCESS', 'Máy thừa Khoa Ngoại');
+        InventoryItem::create([
+            'inventory_session_id' => $session->id,
+            'equipment_id' => $foreignEq->id,
+            'scanned_code' => $foreignEq->code,
+            'system_department_id' => $this->kngoaiDept->id,
+            'result' => InventoryItemResultEnum::THUA,
+        ]);
+
+        // Khoa Nội vẫn thấy TB-TRANS-01 trong báo cáo và vẫn không thấy TB-FOREIGN-EXCESS
+        $this->actingAs($this->khoa)
+            ->get(route('inventory.report', $session->id))
+            ->assertOk()
+            ->assertSee('TB-TRANS-01')
+            ->assertDontSee('TB-FOREIGN-EXCESS');
+    }
+
+    public function test_soft_deleted_department_session_scope_name_does_not_show_all_hospital(): void
+    {
+        $tempDept = Department::create([
+            'code' => 'KHOA-TAM-XOA',
+            'name' => 'Khoa Tạm Đã Xóa',
+            'short_name' => 'KTĐX',
+        ]);
+
+        $session = $this->createSession($tempDept);
+        $tempDept->delete();
+
+        $freshSession = $session->fresh();
+        $this->assertSame('Khoa Tạm Đã Xóa', $freshSession->scope_name);
+        $this->assertNotSame('Toàn bệnh viện', $freshSession->scope_name);
     }
 }

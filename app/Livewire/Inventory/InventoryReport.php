@@ -92,11 +92,19 @@ class InventoryReport extends Component
             if ($this->resultFilter === 'untested') {
                 $itemsQuery->whereNull('result');
             } elseif ($this->resultFilter === 'discrepancy') {
-                $itemsQuery->whereIn('result', [
-                    InventoryItemResultEnum::THIEU->value,
-                    InventoryItemResultEnum::THUA->value,
-                    InventoryItemResultEnum::HONG->value,
-                ]);
+                $itemsQuery->where(function ($q) {
+                    $q->whereIn('result', [
+                        InventoryItemResultEnum::THIEU->value,
+                        InventoryItemResultEnum::THUA->value,
+                        InventoryItemResultEnum::HONG->value,
+                        InventoryItemResultEnum::SAI_VI_TRI->value,
+                    ])->orWhere('is_broken', true);
+                });
+            } elseif ($this->resultFilter === 'hong') {
+                $itemsQuery->where(function ($q) {
+                    $q->where('result', InventoryItemResultEnum::HONG->value)
+                        ->orWhere('is_broken', true);
+                });
             } else {
                 $itemsQuery->where('result', $this->resultFilter);
             }
@@ -111,6 +119,7 @@ class InventoryReport extends Component
             'items' => $items,
             'totalCount' => $stats['total'],
             'matchedCount' => $stats['matched'],
+            'wrongLocationCount' => $stats['wrong_location'],
             'missingCount' => $stats['missing'],
             'excessCount' => $stats['excess'],
             'brokenCount' => $stats['broken'],

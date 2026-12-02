@@ -142,11 +142,34 @@ class InventoryIndex extends Component
 
         $this->validate();
 
-        if ($user->hasRole('using_dept') && (! $this->department_id || $this->department_id !== $user->department_id)) {
+        if ($user->hasRole('using_dept') && (! $this->department_id || (int) $this->department_id !== (int) $user->department_id)) {
             abort(403, 'Khoa sử dụng chỉ được tạo kỳ kiểm kê cho khoa của mình.');
         }
 
         $deptId = $this->department_id;
+
+        // Chặn tạo kỳ kiểm kê đang mở thứ hai cho cùng khoa hoặc cùng phạm vi toàn viện
+        $duplicateQuery = InventorySession::where('status', InventorySessionStatusEnum::IN_PROGRESS);
+        if ($deptId === null) {
+            $duplicateQuery->whereNull('department_id');
+        } else {
+            $duplicateQuery->where('department_id', $deptId);
+        }
+
+        if ($duplicateQuery->exists()) {
+            $scopeLabel = $deptId === null ? 'Toàn bệnh viện' : 'khoa/phòng này';
+            $this->addError('department_id', "Đã có kỳ kiểm kê đang mở cho {$scopeLabel}. Vui lòng chốt kỳ hiện tại trước khi tạo kỳ mới.");
+
+            return;
+        }
+
+        // Cảnh báo (không chặn) nếu tạo kỳ toàn viện khi có kỳ khoa đang mở hoặc ngược lại
+        $overlapWarning = null;
+        if ($deptId === null && InventorySession::where('status', InventorySessionStatusEnum::IN_PROGRESS)->whereNotNull('department_id')->exists()) {
+            $overlapWarning = 'Lưu ý: Hiện đang có kỳ kiểm kê theo khoa chưa chốt.';
+        } elseif ($deptId !== null && InventorySession::where('status', InventorySessionStatusEnum::IN_PROGRESS)->whereNull('department_id')->exists()) {
+            $overlapWarning = 'Lưu ý: Hiện đang có kỳ kiểm kê Toàn bệnh viện chưa chốt.';
+        }
 
         $session = DB::transaction(function () use ($deptId, $user) {
             $newSession = InventorySession::create([
@@ -194,7 +217,11 @@ class InventoryIndex extends Component
             return $newSession;
         });
 
-        session()->flash('message', 'Đã khởi tạo kỳ kiểm kê "'.$session->name.'" với '.$session->items()->count().' thiết bị thành công.');
+        $message = 'Đã khởi tạo kỳ kiểm kê "'.$session->name.'" với '.$session->items()->count().' thiết bị thành công.';
+        if ($overlapWarning) {
+            session()->flash('warning', $overlapWarning);
+        }
+        session()->flash('message', $message);
 
         $this->showCreateModal = false;
 

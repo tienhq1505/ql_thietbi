@@ -83,9 +83,9 @@
     @endif
 
     <!-- Stats Summary Cards -->
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
         <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-            <span class="text-slate-500 text-xs font-semibold block">Tổng thiết bị</span>
+            <span class="text-slate-500 text-xs font-semibold block">Tổng kế hoạch</span>
             <span class="text-2xl font-black text-slate-900 mt-1 block">{{ $totalCount }}</span>
             <span class="text-[10px] text-slate-400 mt-1 block">Theo danh mục sổ sách</span>
         </div>
@@ -96,6 +96,14 @@
             </span>
             <span class="text-2xl font-black text-emerald-600 mt-1 block">{{ $matchedCount }}</span>
             <span class="text-[10px] text-slate-400 mt-1 block">{{ $totalCount > 0 ? round(($matchedCount / $totalCount) * 100, 1) : 0 }}% tổng số</span>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+            <span class="text-sky-600 text-xs font-bold block flex items-center gap-1">
+                <span class="w-2 h-2 rounded-full bg-sky-500"></span> Sai vị trí
+            </span>
+            <span class="text-2xl font-black text-sky-600 mt-1 block">{{ $wrongLocationCount }}</span>
+            <span class="text-[10px] text-slate-400 mt-1 block">{{ $totalCount > 0 ? round(($wrongLocationCount / $totalCount) * 100, 1) : 0 }}% tổng số</span>
         </div>
 
         <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
@@ -159,10 +167,13 @@
                 Tất cả ({{ $totalCount }})
             </button>
             <button type="button" wire:click="$set('resultFilter', 'discrepancy')" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition {{ $resultFilter === 'discrepancy' ? 'bg-rose-700 text-white shadow-sm' : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100' }}">
-                Chỉ chênh lệch ({{ $missingCount + $excessCount + $brokenCount }})
+                Chỉ chênh lệch
             </button>
             <button type="button" wire:click="$set('resultFilter', 'khop')" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition {{ $resultFilter === 'khop' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' }}">
                 Khớp ({{ $matchedCount }})
+            </button>
+            <button type="button" wire:click="$set('resultFilter', 'sai_vi_tri')" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition {{ $resultFilter === 'sai_vi_tri' ? 'bg-sky-600 text-white shadow-sm' : 'bg-sky-50 text-sky-700 hover:bg-sky-100' }}">
+                Sai vị trí ({{ $wrongLocationCount }})
             </button>
             <button type="button" wire:click="$set('resultFilter', 'thieu')" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition {{ $resultFilter === 'thieu' ? 'bg-rose-600 text-white shadow-sm' : 'bg-rose-50 text-rose-700 hover:bg-rose-100' }}">
                 Thiếu ({{ $missingCount }})
@@ -244,6 +255,11 @@
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold {{ $item->result->badgeClass() }}">
                                         {{ $item->result->label() }}
                                     </span>
+                                    @if($item->isBroken() && $item->result !== \App\Enums\InventoryItemResultEnum::HONG)
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-100 text-amber-700 ml-1">
+                                            Hỏng
+                                        </span>
+                                    @endif
                                 @else
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-500">
                                         Chưa kiểm

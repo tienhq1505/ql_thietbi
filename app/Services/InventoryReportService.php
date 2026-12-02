@@ -31,6 +31,10 @@ class InventoryReportService
 
     /**
      * Apply department scope filter for using_dept users.
+     *
+     * Sử dụng COALESCE(system_department_id, equipment.department_id) để giữ nguyên thiết bị
+     * thuộc khoa lúc chụp snapshot kể cả khi bị điều chuyển giữa kỳ, đồng thời ẩn mục THỪA của khoa khác
+     * và giữ các mục không có equipment_id (equipment_id IS NULL).
      */
     public function applyDepartmentScope(Builder|Relation $query, User $user): Builder|Relation
     {
@@ -39,11 +43,13 @@ class InventoryReportService
                 return $query->whereRaw('1 = 0');
             }
 
-            $query->where(function ($q) use ($user) {
-                $q->whereNull('equipment_id')
-                    ->orWhereHas('equipment', function ($eqQ) use ($user) {
-                        $eqQ->where('department_id', $user->department_id);
-                    });
+            $deptId = (int) $user->department_id;
+            $query->where(function ($q) use ($deptId) {
+                $q->whereNull('inventory_items.equipment_id')
+                    ->orWhereRaw(
+                        'COALESCE(inventory_items.system_department_id, (SELECT department_id FROM equipment WHERE equipment.id = inventory_items.equipment_id)) = ?',
+                        [$deptId]
+                    );
             });
         }
 
@@ -51,26 +57,49 @@ class InventoryReportService
     }
 
     /**
-     * Calculate reconciliation statistics for a session, scoped by user permissions.
+     * Calculate reconciliation statistics for a session in a single grouped query, scoped by user permissions.
      *
-     * @return array{total: int, matched: int, missing: int, excess: int, broken: int, untested: int, checked_total: int, progress_pct: float}
+     * @return array{total: int, matched: int, wrong_location: int, missing: int, excess: int, broken: int, untested: int, checked_total: int, progress_pct: float}
      */
     public function calculateStats(InventorySession $session, User $user): array
     {
-        $baseQuery = $this->applyDepartmentScope($session->items(), $user);
+        $baseQuery = $this->applyDepartmentScope(
+            InventoryItem::query()->where('inventory_session_id', $session->id),
+            $user
+        );
 
-        $total = (clone $baseQuery)->count();
-        $matched = (clone $baseQuery)->where('result', InventoryItemResultEnum::KHOP->value)->count();
-        $missing = (clone $baseQuery)->where('result', InventoryItemResultEnum::THIEU->value)->count();
-        $excess = (clone $baseQuery)->where('result', InventoryItemResultEnum::THUA->value)->count();
-        $broken = (clone $baseQuery)->where('result', InventoryItemResultEnum::HONG->value)->count();
-        $untested = (clone $baseQuery)->whereNull('result')->count();
-        $checkedTotal = $total - $untested;
+        $khop = InventoryItemResultEnum::KHOP->value;
+        $saiViTri = InventoryItemResultEnum::SAI_VI_TRI->value;
+        $thieu = InventoryItemResultEnum::THIEU->value;
+        $thua = InventoryItemResultEnum::THUA->value;
+        $hong = InventoryItemResultEnum::HONG->value;
+
+        $row = $baseQuery->selectRaw(
+            'COALESCE(SUM(CASE WHEN result IS NULL OR result != ? THEN 1 ELSE 0 END), 0) as planned_total,
+             COALESCE(SUM(CASE WHEN result = ? THEN 1 ELSE 0 END), 0) as matched_count,
+             COALESCE(SUM(CASE WHEN result = ? THEN 1 ELSE 0 END), 0) as wrong_location_count,
+             COALESCE(SUM(CASE WHEN result = ? THEN 1 ELSE 0 END), 0) as missing_count,
+             COALESCE(SUM(CASE WHEN result = ? THEN 1 ELSE 0 END), 0) as excess_count,
+             COALESCE(SUM(CASE WHEN is_broken = 1 OR result = ? THEN 1 ELSE 0 END), 0) as broken_count,
+             COALESCE(SUM(CASE WHEN result IS NULL THEN 1 ELSE 0 END), 0) as untested_count,
+             COALESCE(SUM(CASE WHEN result IN (?, ?, ?) THEN 1 ELSE 0 END), 0) as checked_count',
+            [$thua, $khop, $saiViTri, $thieu, $thua, $hong, $khop, $saiViTri, $hong]
+        )->first();
+
+        $total = (int) ($row->planned_total ?? 0);
+        $matched = (int) ($row->matched_count ?? 0);
+        $wrongLocation = (int) ($row->wrong_location_count ?? 0);
+        $missing = (int) ($row->missing_count ?? 0);
+        $excess = (int) ($row->excess_count ?? 0);
+        $broken = (int) ($row->broken_count ?? 0);
+        $untested = (int) ($row->untested_count ?? 0);
+        $checkedTotal = (int) ($row->checked_count ?? 0);
         $progressPct = $total > 0 ? round(($checkedTotal / $total) * 100, 1) : 0;
 
         return [
             'total' => $total,
             'matched' => $matched,
+            'wrong_location' => $wrongLocation,
             'missing' => $missing,
             'excess' => $excess,
             'broken' => $broken,
@@ -81,7 +110,7 @@ class InventoryReportService
     }
 
     /**
-     * Get discrepancy items (thiếu, thừa, hỏng) filtered by department scope and EquipmentPolicy::view.
+     * Get discrepancy items (thiếu, thừa, sai vị trí, hỏng) filtered by department scope.
      */
     public function getDiscrepancyItems(InventorySession $session, User $user): Collection
     {
@@ -93,15 +122,17 @@ class InventoryReportService
             'checker',
         ])
             ->where('inventory_session_id', $session->id)
-            ->whereIn('result', [
-                InventoryItemResultEnum::THIEU->value,
-                InventoryItemResultEnum::THUA->value,
-                InventoryItemResultEnum::HONG->value,
-            ]);
+            ->where(function ($q) {
+                $q->whereIn('result', [
+                    InventoryItemResultEnum::THIEU->value,
+                    InventoryItemResultEnum::THUA->value,
+                    InventoryItemResultEnum::HONG->value,
+                    InventoryItemResultEnum::SAI_VI_TRI->value,
+                ])->orWhere('is_broken', true);
+            });
 
         $this->applyDepartmentScope($query, $user);
 
-        return $query->orderBy('result')->orderBy('id')->get()
-            ->filter(fn ($item) => ! $item->equipment || $user->can('view', $item->equipment));
+        return $query->orderBy('result')->orderBy('id')->get();
     }
 }

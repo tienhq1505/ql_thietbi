@@ -32,6 +32,11 @@
             <span>{{ session('message') }}</span>
         </div>
     @endif
+    @if(session()->has('warning'))
+        <div class="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 text-sm flex items-center justify-between">
+            <span>{{ session('warning') }}</span>
+        </div>
+    @endif
 
     <!-- Filters Card -->
     <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col sm:flex-row gap-4 items-center justify-between">

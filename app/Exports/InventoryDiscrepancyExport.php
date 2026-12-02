@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Enums\InventoryItemResultEnum;
 use App\Exports\Concerns\EscapesFormulas;
 use App\Models\InventorySession;
 use App\Models\User;
@@ -59,6 +60,11 @@ class InventoryDiscrepancyExport implements FromCollection, ShouldAutoSize, With
         return $filteredItems->map(function ($item) use (&$stt) {
             $eq = $item->equipment;
 
+            $resultLabel = $item->result?->label() ?? '-';
+            if ($item->is_broken && $item->result && $item->result !== InventoryItemResultEnum::HONG) {
+                $resultLabel .= ' (Hỏng)';
+            }
+
             return array_map([self::class, 'escapeFormula'], [
                 'stt' => $stt++,
                 'code' => $item->scanned_code ?: ($eq?->code ?? '-'),
@@ -68,7 +74,7 @@ class InventoryDiscrepancyExport implements FromCollection, ShouldAutoSize, With
                 'dept' => $item->systemDepartment?->name ?? ($eq?->department?->name ?? '-'),
                 'sys_location' => $item->systemLocation?->name ?? ($eq?->location?->name ?? '-'),
                 'act_location' => $item->actual_location ?: '-',
-                'result' => $item->result?->label() ?? '-',
+                'result' => $resultLabel,
                 'note' => $item->note ?: '-',
                 'checker' => $item->checker?->name ?? '-',
                 'checked_at' => $item->checked_at ? $item->checked_at->format('d/m/Y H:i') : '-',

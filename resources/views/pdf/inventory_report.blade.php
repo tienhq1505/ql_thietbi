@@ -269,27 +269,34 @@
             </tr>
             <tr>
                 <td class="text-center">3</td>
+                <td>Số lượng thiết bị kiểm kê <strong>Sai vị trí</strong></td>
+                <td class="text-center font-bold" style="color: #0284c7;">{{ $stats['wrong_location'] ?? 0 }}</td>
+                <td class="text-center">{{ $stats['total'] > 0 ? round((($stats['wrong_location'] ?? 0) / $stats['total']) * 100, 1) : 0 }}%</td>
+                <td class="text-center">Khác vị trí sổ sách</td>
+            </tr>
+            <tr>
+                <td class="text-center">4</td>
                 <td>Số lượng thiết bị <span class="result-thieu">Thiếu</span> (chưa tìm thấy)</td>
                 <td class="text-center font-bold result-thieu">{{ $stats['missing'] }}</td>
                 <td class="text-center">{{ $stats['total'] > 0 ? round(($stats['missing'] / $stats['total']) * 100, 1) : 0 }}%</td>
                 <td class="text-center">Không thấy tại thực địa</td>
             </tr>
             <tr>
-                <td class="text-center">4</td>
+                <td class="text-center">5</td>
                 <td>Số lượng thiết bị <span class="result-thua">Thừa</span> (ngoài danh mục / chưa phân khoa)</td>
                 <td class="text-center font-bold result-thua">{{ $stats['excess'] }}</td>
                 <td class="text-center">-</td>
                 <td class="text-center">Máy xuất hiện tại khoa</td>
             </tr>
             <tr>
-                <td class="text-center">5</td>
+                <td class="text-center">6</td>
                 <td>Số lượng thiết bị báo <span class="result-hong">Hỏng</span> / sự cố kỹ thuật</td>
                 <td class="text-center font-bold result-hong">{{ $stats['broken'] }}</td>
                 <td class="text-center">{{ $stats['total'] > 0 ? round(($stats['broken'] / $stats['total']) * 100, 1) : 0 }}%</td>
                 <td class="text-center">Cần bảo trì / sửa chữa</td>
             </tr>
             <tr>
-                <td class="text-center">6</td>
+                <td class="text-center">7</td>
                 <td>Số lượng thiết bị chưa kiểm đếm</td>
                 <td class="text-center font-bold" style="color: #64748b;">{{ $stats['untested'] }}</td>
                 <td class="text-center">{{ $stats['total'] > 0 ? round(($stats['untested'] / $stats['total']) * 100, 1) : 0 }}%</td>
@@ -305,7 +312,7 @@
     </table>
 
     <!-- Phần 2: Danh sách chi tiết chênh lệch -->
-    <div class="section-title">II. DANH SÁCH CHI TIẾT THIẾT BỊ CHÊNH LỆCH (THIẾU, THỪA, HỎNG)</div>
+    <div class="section-title">II. DANH SÁCH CHI TIẾT THIẾT BỊ CHÊNH LỆCH (THIẾU, THỪA, SAI VỊ TRÍ, HỎNG)</div>
     <table class="data-table">
         <thead>
             <tr>
@@ -340,10 +347,15 @@
                             <span class="result-thieu">Thiếu</span>
                         @elseif($item->result?->value === 'thua')
                             <span class="result-thua">Thừa</span>
+                        @elseif($item->result?->value === 'sai_vi_tri')
+                            <span style="color: #0284c7; font-weight: bold;">Sai vị trí</span>
                         @elseif($item->result?->value === 'hong')
                             <span class="result-hong">Hỏng</span>
                         @else
                             {{ $item->result?->label() ?? '-' }}
+                        @endif
+                        @if($item->is_broken && $item->result?->value !== 'hong')
+                            <span class="result-hong"> (Hỏng)</span>
                         @endif
                     </td>
                     <td>{{ $item->note ?: '-' }}</td>

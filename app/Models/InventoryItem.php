@@ -19,6 +19,7 @@ class InventoryItem extends Model
         'system_location_id',
         'actual_location',
         'result',
+        'is_broken',
         'note',
         'checked_by',
         'checked_at',
@@ -26,8 +27,14 @@ class InventoryItem extends Model
 
     protected $casts = [
         'result' => InventoryItemResultEnum::class,
+        'is_broken' => 'boolean',
         'checked_at' => 'datetime',
     ];
+
+    public function isBroken(): bool
+    {
+        return (bool) $this->is_broken || $this->result === InventoryItemResultEnum::HONG;
+    }
 
     public function session(): BelongsTo
     {
@@ -41,7 +48,7 @@ class InventoryItem extends Model
 
     public function systemDepartment(): BelongsTo
     {
-        return $this->belongsTo(Department::class, 'system_department_id');
+        return $this->belongsTo(Department::class, 'system_department_id')->withTrashed();
     }
 
     public function systemLocation(): BelongsTo

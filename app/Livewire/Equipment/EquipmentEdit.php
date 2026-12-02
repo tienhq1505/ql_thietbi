@@ -102,9 +102,28 @@ class EquipmentEdit extends Component
         $this->note = $this->equipment->note;
     }
 
+    public function updatedEquipmentModelId($value): void
+    {
+        if ($value) {
+            $model = EquipmentModel::find($value);
+            if ($model) {
+                $this->category_id = $model->category_id;
+                $this->manufacturer_id = $model->manufacturer_id;
+            }
+        }
+    }
+
     public function save()
     {
         $this->authorize('update', $this->equipment);
+
+        if ($this->equipment_model_id) {
+            $model = EquipmentModel::find($this->equipment_model_id);
+            if ($model) {
+                $this->category_id = $model->category_id;
+                $this->manufacturer_id = $model->manufacturer_id;
+            }
+        }
 
         $validatedData = $this->validate(EquipmentRules::rules($this->equipment->id, includeCondition: false));
         $validatedData = EquipmentInputNormalizer::normalize($validatedData);

@@ -46,6 +46,7 @@ class ImportBatchIndex extends Component
 
         $batches = ImportBatch::with('importedBy')
             ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
             ->paginate(15);
 
         return view('livewire.import-batches.index', [

@@ -81,9 +81,15 @@ class MasterDataIndex extends Component
         $this->authorizeAccess();
     }
 
+    public function updatingSearch(): void
+    {
+        $this->resetPage();
+    }
+
     public function updatedActiveTab()
     {
         $this->resetForm();
+        $this->resetPage();
     }
 
     public function resetForm()
@@ -167,9 +173,7 @@ class MasterDataIndex extends Component
 
     public function save()
     {
-        if (! auth()->user()?->can('master_data.manage')) {
-            abort(403);
-        }
+        $this->authorizeAccess();
 
         switch ($this->activeTab) {
             case 'categories':
@@ -195,6 +199,23 @@ class MasterDataIndex extends Component
                 $rules = $this->applyUniqueIgnore($req->rules(), 'equipment_models');
                 $validated = $this->validate($rules, $req->messages());
 
+                if ($this->editingId) {
+                    $existingModel = EquipmentModel::findOrFail($this->editingId);
+                    $catChanged = (int) $existingModel->category_id !== (int) $validated['category_id'];
+                    $mfgChanged = (int) $existingModel->manufacturer_id !== (int) $validated['manufacturer_id'];
+
+                    if (($catChanged || $mfgChanged) && $existingModel->equipment()->exists()) {
+                        if ($catChanged) {
+                            $this->addError('category_id', 'Không thể đổi loại thiết bị của Model vì còn thiết bị đang sử dụng Model này.');
+                        }
+                        if ($mfgChanged) {
+                            $this->addError('manufacturer_id', 'Không thể đổi hãng sản xuất của Model vì còn thiết bị đang sử dụng Model này.');
+                        }
+
+                        return;
+                    }
+                }
+
                 EquipmentModel::updateOrCreate(['id' => $this->editingId], $validated);
                 session()->flash('message', $this->editingId ? 'Cập nhật Model thành công.' : 'Thêm mới Model thành công.');
                 break;
@@ -212,6 +233,15 @@ class MasterDataIndex extends Component
                 $req = new LocationRequest;
                 $rules = $this->applyUniqueIgnore($req->rules(), 'locations');
                 $validated = $this->validate($rules, $req->messages());
+
+                if ($this->editingId) {
+                    $existingLocation = Location::findOrFail($this->editingId);
+                    if ((int) $existingLocation->department_id !== (int) $validated['department_id'] && $existingLocation->equipment()->exists()) {
+                        $this->addError('department_id', 'Không thể đổi khoa/phòng của vị trí này vì còn thiết bị đang sử dụng.');
+
+                        return;
+                    }
+                }
 
                 Location::updateOrCreate(['id' => $this->editingId], $validated);
                 session()->flash('message', $this->editingId ? 'Cập nhật vị trí thành công.' : 'Thêm mới vị trí thành công.');
@@ -239,6 +269,91 @@ class MasterDataIndex extends Component
         $this->resetForm();
     }
 
+    public function delete(int $id)
+    {
+        $this->authorizeAccess();
+
+        switch ($this->activeTab) {
+            case 'categories':
+                $cat = EquipmentCategory::findOrFail($id);
+                if ($cat->equipment()->exists() || $cat->equipmentModels()->exists()) {
+                    session()->flash('error', 'Không thể xóa loại thiết bị này vì còn thiết bị hoặc model tham chiếu!');
+
+                    return;
+                }
+                $cat->delete();
+                session()->flash('message', 'Đã xóa mềm loại thiết bị thành công.');
+                break;
+
+            case 'manufacturers':
+                $mfg = Manufacturer::findOrFail($id);
+                if ($mfg->equipment()->exists() || $mfg->equipmentModels()->exists()) {
+                    session()->flash('error', 'Không thể xóa hãng sản xuất này vì còn thiết bị hoặc model tham chiếu!');
+
+                    return;
+                }
+                $mfg->delete();
+                session()->flash('message', 'Đã xóa mềm hãng sản xuất thành công.');
+                break;
+
+            case 'models':
+                $mod = EquipmentModel::findOrFail($id);
+                if ($mod->equipment()->exists()) {
+                    session()->flash('error', 'Không thể xóa Model này vì còn thiết bị tham chiếu!');
+
+                    return;
+                }
+                $mod->delete();
+                session()->flash('message', 'Đã xóa mềm Model thành công.');
+                break;
+
+            case 'suppliers':
+                $sup = Supplier::findOrFail($id);
+                if ($sup->equipment()->exists()) {
+                    session()->flash('error', 'Không thể xóa nhà cung cấp này vì còn thiết bị tham chiếu!');
+
+                    return;
+                }
+                $sup->delete();
+                session()->flash('message', 'Đã xóa mềm nhà cung cấp thành công.');
+                break;
+
+            case 'locations':
+                $loc = Location::findOrFail($id);
+                if ($loc->equipment()->exists()) {
+                    session()->flash('error', 'Không thể xóa vị trí này vì còn thiết bị tham chiếu!');
+
+                    return;
+                }
+                $loc->delete();
+                session()->flash('message', 'Đã xóa mềm vị trí thành công.');
+                break;
+
+            case 'departments':
+                $dept = Department::findOrFail($id);
+                if ($dept->code === Department::UNASSIGNED_CODE) {
+                    session()->flash('error', 'Không thể xóa khoa Chưa phân khoa hệ thống!');
+
+                    return;
+                }
+                if (
+                    $dept->equipment()->exists()
+                    || $dept->users()->withTrashed()->exists()
+                    || $dept->locations()->exists()
+                    || $dept->inventorySessions()->exists()
+                    || $dept->fromDepartmentHistories()->exists()
+                    || $dept->toDepartmentHistories()->exists()
+                ) {
+                    session()->flash('error', 'Không thể xóa khoa/phòng này vì còn thiết bị, vị trí, người dùng, kỳ kiểm kê hoặc lịch sử điều chuyển tham chiếu!');
+
+                    return;
+                }
+                $dept->delete();
+                session()->flash('message', 'Đã xóa mềm khoa/phòng thành công.');
+                break;
+        }
+    }
+
     /**
      * Thay thế rule unique cho cột chỉ định khi đang chỉnh sửa bản ghi (không phụ thuộc chỉ số mảng).
      */
@@ -259,95 +374,65 @@ class MasterDataIndex extends Component
         return $rules;
     }
 
-    public function delete(int $id)
+    private function buildActiveTabQuery()
     {
-        if (! auth()->user()?->can('master_data.manage')) {
-            abort(403);
+        $search = trim($this->search);
+
+        $query = match ($this->activeTab) {
+            'categories' => EquipmentCategory::withCount(['equipment', 'equipmentModels']),
+            'manufacturers' => Manufacturer::withCount(['equipment', 'equipmentModels']),
+            'models' => EquipmentModel::with(['category', 'manufacturer'])->withCount('equipment'),
+            'suppliers' => Supplier::withCount('equipment'),
+            'locations' => Location::with('department')->withCount('equipment'),
+            'departments' => Department::withCount(['equipment', 'users', 'locations']),
+            default => EquipmentCategory::withCount(['equipment', 'equipmentModels']),
+        };
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('code', 'like', "%{$search}%")
+                    ->orWhere('name', 'like', "%{$search}%");
+            });
         }
 
-        switch ($this->activeTab) {
-            case 'categories':
-                $cat = EquipmentCategory::findOrFail($id);
-                if ($cat->equipment()->count() > 0 || $cat->equipmentModels()->count() > 0) {
-                    session()->flash('error', 'Không thể xóa loại thiết bị này vì còn thiết bị hoặc model tham chiếu!');
-
-                    return;
-                }
-                $cat->delete();
-                session()->flash('message', 'Đã xóa mềm loại thiết bị thành công.');
-                break;
-
-            case 'manufacturers':
-                $mfg = Manufacturer::findOrFail($id);
-                if ($mfg->equipment()->count() > 0 || $mfg->equipmentModels()->count() > 0) {
-                    session()->flash('error', 'Không thể xóa hãng sản xuất này vì còn thiết bị hoặc model tham chiếu!');
-
-                    return;
-                }
-                $mfg->delete();
-                session()->flash('message', 'Đã xóa mềm hãng sản xuất thành công.');
-                break;
-
-            case 'models':
-                $mod = EquipmentModel::findOrFail($id);
-                if ($mod->equipment()->count() > 0) {
-                    session()->flash('error', 'Không thể xóa Model này vì còn thiết bị tham chiếu!');
-
-                    return;
-                }
-                $mod->delete();
-                session()->flash('message', 'Đã xóa mềm Model thành công.');
-                break;
-
-            case 'suppliers':
-                $sup = Supplier::findOrFail($id);
-                if ($sup->equipment()->count() > 0) {
-                    session()->flash('error', 'Không thể xóa nhà cung cấp này vì còn thiết bị tham chiếu!');
-
-                    return;
-                }
-                $sup->delete();
-                session()->flash('message', 'Đã xóa mềm nhà cung cấp thành công.');
-                break;
-
-            case 'locations':
-                $loc = Location::findOrFail($id);
-                if ($loc->equipment()->count() > 0) {
-                    session()->flash('error', 'Không thể xóa vị trí này vì còn thiết bị tham chiếu!');
-
-                    return;
-                }
-                $loc->delete();
-                session()->flash('message', 'Đã xóa mềm vị trí thành công.');
-                break;
-
-            case 'departments':
-                $dept = Department::findOrFail($id);
-                if ($dept->code === Department::UNASSIGNED_CODE) {
-                    session()->flash('error', 'Không thể xóa khoa Chưa phân khoa hệ thống!');
-
-                    return;
-                }
-                if ($dept->equipment()->count() > 0 || $dept->users()->count() > 0 || $dept->locations()->count() > 0) {
-                    session()->flash('error', 'Không thể xóa khoa/phòng này vì còn thiết bị, vị trí hoặc người dùng thuộc khoa!');
-
-                    return;
-                }
-                $dept->delete();
-                session()->flash('message', 'Đã xóa mềm khoa/phòng thành công.');
-                break;
-        }
+        return $query->orderByDesc('id');
     }
 
     public function render()
     {
+        $tabCounts = [
+            'categories' => EquipmentCategory::count(),
+            'manufacturers' => Manufacturer::count(),
+            'models' => EquipmentModel::count(),
+            'suppliers' => Supplier::count(),
+            'locations' => Location::count(),
+            'departments' => Department::count(),
+        ];
+
+        $items = $this->buildActiveTabQuery()->paginate(15);
+
+        // Nếu xóa hết mục ở trang cuối, tự động lùi về trang trước
+        if ($items->isEmpty() && $items->currentPage() > 1) {
+            $this->setPage(max(1, $items->lastPage()));
+            $items = $this->buildActiveTabQuery()->paginate(15);
+        }
+
+        $modalCategories = $this->showModal && $this->activeTab === 'models'
+            ? EquipmentCategory::orderBy('name')->get()
+            : collect();
+        $modalManufacturers = $this->showModal && $this->activeTab === 'models'
+            ? Manufacturer::orderBy('name')->get()
+            : collect();
+        $modalDepartments = $this->showModal && $this->activeTab === 'locations'
+            ? Department::orderBy('name')->get()
+            : collect();
+
         return view('livewire.master-data-index', [
-            'categories' => EquipmentCategory::withCount(['equipment', 'equipmentModels'])->get(),
-            'manufacturers' => Manufacturer::withCount(['equipment', 'equipmentModels'])->get(),
-            'models' => EquipmentModel::with(['category', 'manufacturer'])->withCount('equipment')->get(),
-            'suppliers' => Supplier::withCount('equipment')->get(),
-            'locations' => Location::with('department')->withCount('equipment')->get(),
-            'departments' => Department::withCount(['equipment', 'users', 'locations'])->get(),
+            'items' => $items,
+            'tabCounts' => $tabCounts,
+            'categories' => $modalCategories,
+            'manufacturers' => $modalManufacturers,
+            'departments' => $modalDepartments,
         ])->layout('components.layouts.app', ['title' => 'Quản lý Danh mục Hệ thống - MEMS']);
     }
 }

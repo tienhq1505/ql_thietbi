@@ -39,4 +39,19 @@ class Department extends Model
     {
         return $this->hasMany(Equipment::class);
     }
+
+    public function inventorySessions()
+    {
+        return $this->hasMany(InventorySession::class);
+    }
+
+    public function fromDepartmentHistories()
+    {
+        return $this->hasMany(EquipmentDepartmentHistory::class, 'from_department_id');
+    }
+
+    public function toDepartmentHistories()
+    {
+        return $this->hasMany(EquipmentDepartmentHistory::class, 'to_department_id');
+    }
 }

@@ -119,6 +119,14 @@ class EquipmentCreate extends Component
     {
         $this->authorize('create', Equipment::class);
 
+        if ($this->equipment_model_id) {
+            $model = EquipmentModel::find($this->equipment_model_id);
+            if ($model) {
+                $this->category_id = $model->category_id;
+                $this->manufacturer_id = $model->manufacturer_id;
+            }
+        }
+
         $validatedData = $this->validate(EquipmentRules::rules());
         $validatedData = EquipmentInputNormalizer::normalize($validatedData);
 

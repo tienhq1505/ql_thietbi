@@ -55,9 +55,9 @@
                 </div>
 
                 <div>
-                    <label class="block text-slate-300 font-semibold mb-1">Loại thiết bị <span class="text-rose-400">*</span></label>
-                    <select wire:model="category_id" class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-slate-200 focus:border-cyan-500">
-                        <option value="">-- Chọn loại --</option>
+                    <label class="block text-slate-300 font-semibold mb-1">Loại thiết bị <span class="text-slate-500 text-[10px] font-normal">(theo Model)</span></label>
+                    <select wire:model="category_id" disabled class="w-full px-3 py-2 bg-slate-900/70 border border-slate-800 rounded-xl text-slate-400 cursor-not-allowed">
+                        <option value="">-- Tự động theo Model --</option>
                         @foreach($categories as $cat)
                             <option value="{{ $cat->id }}">{{ $cat->name }}</option>
                         @endforeach
@@ -66,9 +66,9 @@
                 </div>
 
                 <div>
-                    <label class="block text-slate-300 font-semibold mb-1">Hãng sản xuất <span class="text-rose-400">*</span></label>
-                    <select wire:model="manufacturer_id" class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-slate-200 focus:border-cyan-500">
-                        <option value="">-- Chọn hãng --</option>
+                    <label class="block text-slate-300 font-semibold mb-1">Hãng sản xuất <span class="text-slate-500 text-[10px] font-normal">(theo Model)</span></label>
+                    <select wire:model="manufacturer_id" disabled class="w-full px-3 py-2 bg-slate-900/70 border border-slate-800 rounded-xl text-slate-400 cursor-not-allowed">
+                        <option value="">-- Tự động theo Model --</option>
                         @foreach($manufacturers as $mfg)
                             <option value="{{ $mfg->id }}">{{ $mfg->name }} ({{ $mfg->country }})</option>
                         @endforeach

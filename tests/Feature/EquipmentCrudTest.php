@@ -8,7 +8,9 @@ use App\Livewire\Equipment\EquipmentEdit;
 use App\Livewire\Equipment\EquipmentShow;
 use App\Models\Department;
 use App\Models\Equipment;
+use App\Models\EquipmentCategory;
 use App\Models\EquipmentModel;
+use App\Models\Manufacturer;
 use App\Models\User;
 use Database\Seeders\DemoEquipmentSeeder;
 use Database\Seeders\DemoMasterDataSeeder;
@@ -432,5 +434,48 @@ class EquipmentCrudTest extends TestCase
 
         $rawManagerId = DB::table('equipment')->where('id', $equipment->id)->value('manager_id');
         $this->assertEquals($deletedManager->id, $rawManagerId);
+    }
+
+    public function test_equipment_create_and_edit_always_enforce_category_and_manufacturer_from_model(): void
+    {
+        $admin = User::where('email', 'admin@mems.local')->firstOrFail();
+        $models = EquipmentModel::take(2)->get();
+        $model1 = $models[0];
+        $model2 = $models[1] ?? EquipmentModel::create([
+            'code' => 'MOD-SYNC-2',
+            'name' => 'Model Sync 2',
+            'category_id' => EquipmentCategory::create(['code' => 'CAT-SYNC-2', 'name' => 'Loại Sync 2'])->id,
+            'manufacturer_id' => Manufacturer::create(['code' => 'MFG-SYNC-2', 'name' => 'Hãng Sync 2'])->id,
+        ]);
+        $dept = Department::where('code', '!=', Department::UNASSIGNED_CODE)->firstOrFail();
+
+        // Create: cố tình truyền category_id/manufacturer_id lệch -> vẫn bị ép theo model1
+        Livewire::actingAs($admin)
+            ->test(EquipmentCreate::class)
+            ->set('code', 'TB-SYNC-01')
+            ->set('name', 'Máy đồng bộ Model')
+            ->set('equipment_model_id', $model1->id)
+            ->set('category_id', $model2->category_id)
+            ->set('manufacturer_id', $model2->manufacturer_id)
+            ->set('department_id', $dept->id)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $created = Equipment::where('code', 'TB-SYNC-01')->firstOrFail();
+        $this->assertEquals($model1->category_id, $created->category_id);
+        $this->assertEquals($model1->manufacturer_id, $created->manufacturer_id);
+
+        // Edit: đổi sang model2 -> tự cập nhật category_id/manufacturer_id theo model2 kể cả khi truyền lệch
+        Livewire::actingAs($admin)
+            ->test(EquipmentEdit::class, ['id' => $created->id])
+            ->set('equipment_model_id', $model2->id)
+            ->set('category_id', $model1->category_id)
+            ->set('manufacturer_id', $model1->manufacturer_id)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $created->refresh();
+        $this->assertEquals($model2->category_id, $created->category_id);
+        $this->assertEquals($model2->manufacturer_id, $created->manufacturer_id);
     }
 }

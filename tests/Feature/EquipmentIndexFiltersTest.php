@@ -107,6 +107,44 @@ class EquipmentIndexFiltersTest extends TestCase
             ->set('ownership_type', OwnershipTypeEnum::MAY_DAT->value)
             ->assertSee('TB-FIL-02')
             ->assertDontSee('TB-FIL-01');
+
+        // Test missing_doc_type: không coi "Không áp dụng" (khong_ap_dung) là thiếu, vẫn coi chua_ra_soat là thiếu
+        EquipmentDocument::create([
+            'equipment_id' => $eq2->id,
+            'document_type' => DocumentTypeEnum::CO->value,
+            'status' => DocumentStatusEnum::KHONG_AP_DUNG->value,
+        ]);
+
+        $eq3 = Equipment::create([
+            'code' => 'TB-FIL-03',
+            'name' => 'Thiết bị chưa rà soát CO',
+            'equipment_model_id' => $this->model->id,
+            'category_id' => $this->category->id,
+            'manufacturer_id' => $this->manufacturer->id,
+            'department_id' => $this->dept->id,
+        ]);
+        EquipmentDocument::create([
+            'equipment_id' => $eq3->id,
+            'document_type' => DocumentTypeEnum::CO->value,
+            'status' => DocumentStatusEnum::CHUA_RA_SOAT->value,
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(EquipmentIndex::class)
+            ->set('missing_doc_type', DocumentTypeEnum::CO->value)
+            ->assertDontSee('TB-FIL-02')
+            ->assertSee('TB-FIL-03');
+    }
+
+    public function test_equipment_index_query_has_secondary_id_ordering(): void
+    {
+        $admin = User::factory()->create(['status' => 'active']);
+        $admin->assignRole('admin');
+        $this->actingAs($admin);
+
+        $component = new EquipmentIndex;
+        $sql = $component->buildFilteredQuery()->toSql();
+        $this->assertStringContainsString('order by "created_at" desc, "id" desc', strtolower($sql));
     }
 
     public function test_export_excel_and_csv_from_equipment_index_escapes_formula_injection(): void

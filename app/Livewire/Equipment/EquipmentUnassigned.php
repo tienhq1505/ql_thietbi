@@ -96,6 +96,7 @@ class EquipmentUnassigned extends Component
         if ($value) {
             $currentPageItems = $this->buildUnassignedQuery()
                 ->orderBy('created_at', 'desc')
+                ->orderBy('id', 'desc')
                 ->paginate($this->normalizedPerPage());
 
             $this->selectedEquipment = $currentPageItems->getCollection()
@@ -185,6 +186,7 @@ class EquipmentUnassigned extends Component
     {
         $equipmentList = $this->buildUnassignedQuery()
             ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
             ->paginate($this->normalizedPerPage());
 
         $departments = Department::where('code', '!=', Department::UNASSIGNED_CODE)

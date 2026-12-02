@@ -242,12 +242,12 @@ class AuthTest extends TestCase
         $indexComponent = new EquipmentIndex;
         $this->assertSame(0, $indexComponent->buildFilteredQuery()->count());
 
-        // DocumentReportIndex::render() phải trả về 0 khoa, exportExcel() xuất bảng rỗng
+        // DocumentReportIndex::render() phải trả về 0 khoa, exportExcel() bị chặn 403 khi thiếu department_id
         Livewire::actingAs($usingDeptNoDept)
             ->test(DocumentReportIndex::class)
             ->assertViewHas('reportData', fn ($data) => count($data) === 0)
             ->call('exportExcel')
-            ->assertFileDownloaded();
+            ->assertForbidden();
     }
 
     public function test_livewire_hydrate_and_actions_forbid_when_permissions_are_revoked_after_mount(): void

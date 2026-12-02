@@ -40,26 +40,31 @@
         </div>
     @endif
 
-    <!-- Tabs Header -->
-    <div class="flex items-center gap-2 border-b border-slate-800 text-xs font-semibold overflow-x-auto">
-        <button wire:click="$set('activeTab', 'categories')" class="px-4 py-3 border-b-2 transition whitespace-nowrap {{ $activeTab === 'categories' ? 'border-cyan-400 text-cyan-400 font-bold' : 'border-transparent text-slate-400 hover:text-white' }}">
-            Loại Thiết Bị ({{ $categories->count() }})
-        </button>
-        <button wire:click="$set('activeTab', 'manufacturers')" class="px-4 py-3 border-b-2 transition whitespace-nowrap {{ $activeTab === 'manufacturers' ? 'border-cyan-400 text-cyan-400 font-bold' : 'border-transparent text-slate-400 hover:text-white' }}">
-            Hãng Sản Xuất ({{ $manufacturers->count() }})
-        </button>
-        <button wire:click="$set('activeTab', 'models')" class="px-4 py-3 border-b-2 transition whitespace-nowrap {{ $activeTab === 'models' ? 'border-cyan-400 text-cyan-400 font-bold' : 'border-transparent text-slate-400 hover:text-white' }}">
-            Model Sản Phẩm ({{ $models->count() }})
-        </button>
-        <button wire:click="$set('activeTab', 'suppliers')" class="px-4 py-3 border-b-2 transition whitespace-nowrap {{ $activeTab === 'suppliers' ? 'border-cyan-400 text-cyan-400 font-bold' : 'border-transparent text-slate-400 hover:text-white' }}">
-            Nhà Cung Cấp ({{ $suppliers->count() }})
-        </button>
-        <button wire:click="$set('activeTab', 'locations')" class="px-4 py-3 border-b-2 transition whitespace-nowrap {{ $activeTab === 'locations' ? 'border-cyan-400 text-cyan-400 font-bold' : 'border-transparent text-slate-400 hover:text-white' }}">
-            Vị Trí Lắp Đặt ({{ $locations->count() }})
-        </button>
-        <button wire:click="$set('activeTab', 'departments')" class="px-4 py-3 border-b-2 transition whitespace-nowrap {{ $activeTab === 'departments' ? 'border-cyan-400 text-cyan-400 font-bold' : 'border-transparent text-slate-400 hover:text-white' }}">
-            Khoa / Phòng ({{ $departments->count() }})
-        </button>
+    <!-- Tabs Header & Search -->
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-800 pb-2">
+        <div class="flex items-center gap-2 text-xs font-semibold overflow-x-auto">
+            <button wire:click="$set('activeTab', 'categories')" class="px-4 py-3 border-b-2 transition whitespace-nowrap {{ $activeTab === 'categories' ? 'border-cyan-400 text-cyan-400 font-bold' : 'border-transparent text-slate-400 hover:text-white' }}">
+                Loại Thiết Bị ({{ $tabCounts['categories'] }})
+            </button>
+            <button wire:click="$set('activeTab', 'manufacturers')" class="px-4 py-3 border-b-2 transition whitespace-nowrap {{ $activeTab === 'manufacturers' ? 'border-cyan-400 text-cyan-400 font-bold' : 'border-transparent text-slate-400 hover:text-white' }}">
+                Hãng Sản Xuất ({{ $tabCounts['manufacturers'] }})
+            </button>
+            <button wire:click="$set('activeTab', 'models')" class="px-4 py-3 border-b-2 transition whitespace-nowrap {{ $activeTab === 'models' ? 'border-cyan-400 text-cyan-400 font-bold' : 'border-transparent text-slate-400 hover:text-white' }}">
+                Model Sản Phẩm ({{ $tabCounts['models'] }})
+            </button>
+            <button wire:click="$set('activeTab', 'suppliers')" class="px-4 py-3 border-b-2 transition whitespace-nowrap {{ $activeTab === 'suppliers' ? 'border-cyan-400 text-cyan-400 font-bold' : 'border-transparent text-slate-400 hover:text-white' }}">
+                Nhà Cung Cấp ({{ $tabCounts['suppliers'] }})
+            </button>
+            <button wire:click="$set('activeTab', 'locations')" class="px-4 py-3 border-b-2 transition whitespace-nowrap {{ $activeTab === 'locations' ? 'border-cyan-400 text-cyan-400 font-bold' : 'border-transparent text-slate-400 hover:text-white' }}">
+                Vị Trí Lắp Đặt ({{ $tabCounts['locations'] }})
+            </button>
+            <button wire:click="$set('activeTab', 'departments')" class="px-4 py-3 border-b-2 transition whitespace-nowrap {{ $activeTab === 'departments' ? 'border-cyan-400 text-cyan-400 font-bold' : 'border-transparent text-slate-400 hover:text-white' }}">
+                Khoa / Phòng ({{ $tabCounts['departments'] }})
+            </button>
+        </div>
+        <div class="w-full lg:w-64">
+            <input type="text" wire:model.live.debounce.300ms="search" placeholder="Tìm theo mã hoặc tên..." class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500">
+        </div>
     </div>
 
     <!-- Tab Contents -->
@@ -76,7 +81,7 @@
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-800/60 text-slate-300">
-                @foreach($categories as $cat)
+                @foreach($items as $cat)
                 <tr class="hover:bg-slate-800/40">
                     <td class="px-4 py-3 font-mono font-semibold text-cyan-400">{{ $cat->code }}</td>
                     <td class="px-4 py-3 font-bold text-white">{{ $cat->name }}</td>
@@ -104,7 +109,7 @@
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-800/60 text-slate-300">
-                @foreach($manufacturers as $mfg)
+                @foreach($items as $mfg)
                 <tr class="hover:bg-slate-800/40">
                     <td class="px-4 py-3 font-mono font-semibold text-cyan-400">{{ $mfg->code }}</td>
                     <td class="px-4 py-3 font-bold text-white">{{ $mfg->name }}</td>
@@ -133,7 +138,7 @@
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-800/60 text-slate-300">
-                @foreach($models as $mod)
+                @foreach($items as $mod)
                 <tr class="hover:bg-slate-800/40">
                     <td class="px-4 py-3 font-mono font-semibold text-cyan-400">{{ $mod->code }}</td>
                     <td class="px-4 py-3 font-bold text-white">{{ $mod->name }}</td>
@@ -162,7 +167,7 @@
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-800/60 text-slate-300">
-                @foreach($suppliers as $sup)
+                @foreach($items as $sup)
                 <tr class="hover:bg-slate-800/40">
                     <td class="px-4 py-3 font-mono font-semibold text-cyan-400">{{ $sup->code }}</td>
                     <td class="px-4 py-3 font-bold text-white">{{ $sup->name }}</td>
@@ -191,7 +196,7 @@
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-800/60 text-slate-300">
-                @foreach($locations as $loc)
+                @foreach($items as $loc)
                 <tr class="hover:bg-slate-800/40">
                     <td class="px-4 py-3 font-mono font-semibold text-cyan-400">{{ $loc->code }}</td>
                     <td class="px-4 py-3 font-bold text-white">{{ $loc->name }}</td>
@@ -220,7 +225,7 @@
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-800/60 text-slate-300">
-                @foreach($departments as $dept)
+                @foreach($items as $dept)
                 <tr class="hover:bg-slate-800/40">
                     <td class="px-4 py-3 font-mono font-semibold text-cyan-400">{{ $dept->code }}</td>
                     <td class="px-4 py-3 font-bold text-white">{{ $dept->name }}</td>
@@ -235,6 +240,12 @@
                 @endforeach
             </tbody>
         </table>
+        @endif
+
+        @if($items->hasPages())
+            <div class="p-4 border-t border-slate-800 bg-slate-950/60">
+                {{ $items->links() }}
+            </div>
         @endif
     </div>
 

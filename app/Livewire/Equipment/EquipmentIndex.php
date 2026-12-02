@@ -188,9 +188,16 @@ class EquipmentIndex extends Component
         }
 
         if ($this->missing_doc_type) {
-            $query->whereDoesntHave('documents', function ($dq) {
-                $dq->where('document_type', $this->missing_doc_type)
-                    ->where('status', DocumentStatusEnum::CO->value);
+            $query->where(function ($q) {
+                $q->whereDoesntHave('documents', function ($dq) {
+                    $dq->where('document_type', $this->missing_doc_type);
+                })->orWhereHas('documents', function ($dq) {
+                    $dq->where('document_type', $this->missing_doc_type)
+                        ->whereIn('status', [
+                            DocumentStatusEnum::KHONG->value,
+                            DocumentStatusEnum::CHUA_RA_SOAT->value,
+                        ]);
+                });
             });
         }
 
@@ -213,7 +220,7 @@ class EquipmentIndex extends Component
             ? $this->sortDirection
             : 'desc';
 
-        return $query->orderBy($sortField, $sortDirection);
+        return $query->orderBy($sortField, $sortDirection)->orderBy('id', $sortDirection);
     }
 
     public function exportExcel()

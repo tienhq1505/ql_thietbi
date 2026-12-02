@@ -5,6 +5,7 @@
             <h1 class="text-2xl font-bold text-white tracking-wide">Báo cáo Tổng hợp Hồ sơ Thiết bị Y tế</h1>
             <p class="text-sm text-slate-400 mt-1">Thống kê độ phủ hồ sơ giấy tờ theo từng Khoa / Phòng trong toàn viện</p>
         </div>
+        @if($canExport)
         <div class="flex items-center gap-3">
             <button wire:click="exportExcel" class="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition shadow-lg shadow-emerald-600/20">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -13,6 +14,7 @@
                 <span>Xuất Báo cáo Excel (.xlsx)</span>
             </button>
         </div>
+        @endif
     </div>
 
     <!-- Filter Card -->
@@ -60,8 +62,15 @@
                                 $d = $row['docs'][$dt->value];
                             @endphp
                             <td class="px-3 py-3 text-center border-r border-slate-800/60 font-mono">
-                                <span class="font-bold text-slate-200">{{ $d['has'] }}/{{ $d['total'] }}</span>
-                                <span class="block text-[10px] text-slate-400 mt-0.5">({{ $d['pct'] }}%)</span>
+                                @if($d['total'] > 0)
+                                    <span class="font-bold text-slate-200">{{ $d['has'] }}/{{ $d['total'] }}</span>
+                                    <span class="block text-[10px] text-slate-400 mt-0.5">({{ $d['pct'] }}%)</span>
+                                @else
+                                    <span class="font-bold text-slate-500">—</span>
+                                @endif
+                                <span class="block text-[9px] text-slate-500 mt-0.5">
+                                    T:{{ $d['missing'] }} · CR:{{ $d['unreviewed'] }} · KA:{{ $d['na'] }}
+                                </span>
                             </td>
                         @endforeach
                     </tr>
@@ -81,12 +90,18 @@
                         <td class="px-3 py-3 text-center font-mono text-cyan-300 border-r border-slate-800 text-sm">{{ $totalEqCount }}</td>
                         @foreach($docTypes as $dt)
                             @php
-                                $hasSum = $totalDocCounts[$dt->value];
-                                $pctSum = $totalEqCount > 0 ? round(($hasSum / $totalEqCount) * 100, 1) : 0;
+                                $sumStat = $totalDocStats[$dt->value];
                             @endphp
                             <td class="px-3 py-3 text-center border-r border-slate-800 font-mono">
-                                <span class="text-cyan-300">{{ $hasSum }}/{{ $totalEqCount }}</span>
-                                <span class="block text-[10px] text-slate-400 font-normal">({{ $pctSum }}%)</span>
+                                @if($sumStat['total'] > 0)
+                                    <span class="text-cyan-300">{{ $sumStat['has'] }}/{{ $sumStat['total'] }}</span>
+                                    <span class="block text-[10px] text-slate-400 font-normal">({{ $sumStat['pct'] }}%)</span>
+                                @else
+                                    <span class="text-slate-500">—</span>
+                                @endif
+                                <span class="block text-[9px] text-slate-500 font-normal mt-0.5">
+                                    T:{{ $sumStat['missing'] }} · CR:{{ $sumStat['unreviewed'] }} · KA:{{ $sumStat['na'] }}
+                                </span>
                             </td>
                         @endforeach
                     </tr>
